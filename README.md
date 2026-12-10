@@ -104,6 +104,7 @@ Providers and models are selected per conversation in the UI and configured in t
 | DeepSeek | `deepseek` | DeepSeek Flash, DeepSeek V4 Pro |
 | Depaza | `depaza` | Max, Advanced |
 | GDPRchat | `gdprchat` | Code |
+| Hetzner | `hetzner` | GLM 5.3 Flash, GLM 5.3 |
 | Kimi (Moonshot AI) | `kimi` | Kimi K3 |
 | OpenAI | `openai` | GPT-6 Luna |
 

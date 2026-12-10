@@ -69,6 +69,23 @@ var (
 			},
 		},
 		&Provider{
+			Name:       "Hetzner",
+			ProviderID: "hetzner",
+			BaseURL:    "https://inference.hetzner.com/v1",
+			Models: []Model{
+				Model{
+					Name:          "GLM 5.3 Flash",
+					ModelID:       "zai-org/GLM-5.3-Flash",
+					ContextWindow: 1048576,
+				},
+				Model{
+					Name:          "GLM 5.3",
+					ModelID:       "zai-org/GLM-5.3",
+					ContextWindow: 1048576,
+				},
+			},
+		},
+		&Provider{
 			Name:       "Kimi (Moonshot AI)",
 			ProviderID: "kimi",
 			BaseURL:    "https://api.moonshot.ai/v1",
