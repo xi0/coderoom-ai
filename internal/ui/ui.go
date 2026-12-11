@@ -96,6 +96,15 @@ func init() {
 	addProviderBtn := doc.GetElementByID("add-provider-btn")
 	addProviderBtn.AddClickHandler(addProvider)
 
+	addPredefinedPromptBtn := doc.GetElementByID("add-predefined-prompt-btn")
+	addPredefinedPromptBtn.AddClickHandler(addPredefinedPrompt)
+
+	// Tab switching inside the global settings dialog
+	tabs := doc.GetElementsByClassName("settings-tab")
+	for _, tab := range tabs {
+		tab.AddClickHandler(selectSettingsTab)
+	}
+
 	saveProjectSettingsButton := doc.GetElementByID("save-project-settings-btn")
 	saveProjectSettingsButton.AddClickHandler(saveProjectSettings)
 
@@ -380,6 +389,9 @@ func loadGlobalSettings() {
 
 	// Render allowed directories
 	renderAllowedDirs(settings.AllowedDirs)
+
+	// Render predefined prompts
+	renderPredefinedPrompts(settings.PredefinedPrompts)
 }
 
 func saveGlobalSettings(this, e *browser.Object) any {
@@ -424,6 +436,9 @@ func saveGlobalSettings(this, e *browser.Object) any {
 	// Collect allowed directories
 	allowedDirs := collectAllowedDirs()
 
+	// Collect predefined prompts
+	predefinedPrompts := collectPredefinedPrompts()
+
 	settings := wire.GlobalSettings{
 		AutoOpen:             autoOpen,
 		DefaultModifications: defaultModifications,
@@ -432,6 +447,7 @@ func saveGlobalSettings(this, e *browser.Object) any {
 		SubmitHotkey:         submitHotkeyValue,
 		Providers:            providers,
 		AllowedDirs:          allowedDirs,
+		PredefinedPrompts:    predefinedPrompts,
 	}
 
 	jsonData, err := json.Marshal(settings)
@@ -462,6 +478,35 @@ func saveGlobalSettings(this, e *browser.Object) any {
 			butterbar("Global settings NOT saved", false)
 		}
 	}()
+
+	return nil
+}
+
+// selectSettingsTab switches the visible panel in the global settings dialog.
+// The mapping between the tab and its panel comes from the data-tab attribute,
+// which names the matching panel id suffix ("settings-panel-<id>").
+func selectSettingsTab(this, e *browser.Object) any {
+	doc := browser.Document()
+
+	id := this.GetAttribute("data-tab")
+	if id == "" {
+		return nil
+	}
+
+	// Deactivate every tab and hide every panel.
+	tabs := doc.GetElementsByClassName("settings-tab")
+	for _, tab := range tabs {
+		tab.RemoveClass("active")
+	}
+
+	panels := doc.GetElementsByClassName("settings-panel")
+	for _, panel := range panels {
+		panel.AddClass("hidden")
+	}
+
+	// Activate the clicked tab and show its panel.
+	this.AddClass("active")
+	doc.GetElementByID("settings-panel-" + id).RemoveClass("hidden")
 
 	return nil
 }
@@ -1654,4 +1699,188 @@ func collectAllowedDirs() []string {
 	}
 
 	return dirs
+}
+
+// =============================================
+// Predefined Prompts Helper Functions
+// =============================================
+
+func renderPredefinedPrompts(prompts []wire.PredefinedPrompt) {
+	doc := browser.Document()
+	list := doc.GetElementByID("predefined-prompts-list")
+	list.RemoveChildren()
+
+	for _, prompt := range prompts {
+		item := createPredefinedPromptElement(prompt)
+		list.Append(item)
+	}
+}
+
+// createPredefinedPromptElement builds one expandable entry for a predefined
+// prompt. The header shows the title and toggles the entry; when expanded, the
+// title, prompt and instant submit fields become editable.
+func createPredefinedPromptElement(prompt wire.PredefinedPrompt) *browser.Object {
+	titleInput := browser.Input(
+		[]string{"predefined-prompt-title"},
+		browser.InputTypeText,
+		prompt.Title,
+	)
+
+	promptTextarea := browser.Textarea(
+		[]string{"predefined-prompt-prompt"},
+		prompt.Prompt,
+	)
+
+	instantSubmitCheckbox := browser.Checkbox(
+		[]string{"predefined-prompt-instant-submit"},
+		"",
+		prompt.InstantSubmit,
+	)
+
+	deleteBtn := browser.Button(
+		[]string{"delete-btn"},
+		browser.Text("Delete"),
+	)
+	deleteBtn.AddClickHandler(deletePredefinedPrompt)
+
+	form := browser.Div(
+		[]string{"predefined-prompt-form"},
+		browser.Div(
+			[]string{"form-group"},
+			browser.Label(
+				nil,
+				browser.Text("Title"),
+			),
+			titleInput,
+		),
+		browser.Div(
+			[]string{"form-group"},
+			browser.Label(
+				nil,
+				browser.Text("Prompt"),
+			),
+			promptTextarea,
+		),
+		browser.Label(
+			[]string{"checkbox-label"},
+			instantSubmitCheckbox,
+			browser.Span(
+				nil,
+				browser.Text(" Instant submit"),
+			),
+		),
+		browser.Div(
+			[]string{"predefined-prompt-actions"},
+			deleteBtn,
+		),
+	)
+
+	header := browser.Div(
+		[]string{"predefined-prompt-header"},
+		browser.Span(
+			[]string{"predefined-prompt-title-display"},
+			browser.Text(prompt.Title),
+		),
+		browser.Span(
+			[]string{"predefined-prompt-toggle"},
+			browser.Text("▾"),
+		),
+	)
+	header.AddClickHandler(togglePredefinedPrompt)
+
+	item := browser.Div(
+		[]string{"predefined-prompt-item"},
+		header,
+		form,
+	)
+
+	return item
+}
+
+// addPredefinedPrompt appends a new, empty prompt entry to the list, expands
+// it and focuses the title input so it can be filled in right away.
+func addPredefinedPrompt(this, e *browser.Object) any {
+	doc := browser.Document()
+	list := doc.GetElementByID("predefined-prompts-list")
+
+	item := createPredefinedPromptElement(wire.PredefinedPrompt{})
+	item.SetAttribute("data-new", "true")
+	list.Append(item)
+
+	item.AddClass("expanded")
+	item.GetElementsByClassName("predefined-prompt-title")[0].Focus()
+
+	return nil
+}
+
+// togglePredefinedPrompt expands or collapses a predefined prompt entry. The
+// expanded state is kept on the item element so that both the form visibility
+// and the header arrow indicator react to it. The header displays the title
+// while collapsed, so it is refreshed from the title input every time the
+// entry is collapsed.
+func togglePredefinedPrompt(this, e *browser.Object) any {
+	item := this.ClosestByClassName("predefined-prompt-item")
+	if item == nil {
+		return nil
+	}
+
+	titleInput := item.GetElementsByClassName("predefined-prompt-title")[0]
+	titleDisplay := item.GetElementsByClassName("predefined-prompt-title-display")[0]
+
+	if item.HasClass("expanded") {
+		// Collapse: update the header title from the current input value.
+		titleDisplay.TextContent(titleInput.GetValue())
+
+		item.RemoveClass("expanded")
+	} else {
+		item.AddClass("expanded")
+		titleInput.Focus()
+	}
+
+	return nil
+}
+
+func deletePredefinedPrompt(this, e *browser.Object) any {
+	e.PreventDefault()
+
+	item := this.ClosestByClassName("predefined-prompt-item")
+	if item == nil {
+		return nil
+	}
+
+	title := item.GetElementsByClassName("predefined-prompt-title")[0].GetValue()
+	if title == "" {
+		title = item.GetElementsByClassName("predefined-prompt-title-display")[0].GetTextContent()
+	}
+
+	if !browser.Confirm(fmt.Sprintf("Are you sure you want to delete the prompt %q?", title)) {
+		return nil
+	}
+
+	item.Remove()
+	return nil
+}
+
+func collectPredefinedPrompts() []wire.PredefinedPrompt {
+	doc := browser.Document()
+	list := doc.GetElementByID("predefined-prompts-list")
+	items := list.GetElementsByClassName("predefined-prompt-item")
+
+	var prompts []wire.PredefinedPrompt
+
+	for i := 0; i < len(items); i++ {
+		item := items[i]
+
+		title := item.GetElementsByClassName("predefined-prompt-title")[0].GetValue()
+		prompt := item.GetElementsByClassName("predefined-prompt-prompt")[0].GetValue()
+		instantSubmit := item.GetElementsByClassName("predefined-prompt-instant-submit")[0].GetChecked()
+
+		prompts = append(prompts, wire.PredefinedPrompt{
+			Title:         title,
+			Prompt:        prompt,
+			InstantSubmit: instantSubmit,
+		})
+	}
+
+	return prompts
 }

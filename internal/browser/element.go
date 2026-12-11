@@ -90,6 +90,21 @@ func Input(classes []string, inputType, value string) *Object {
 	return o
 }
 
+// Textarea creates a <textarea> element with the given initial value.
+func Textarea(classes []string, value string) *Object {
+	o := element("textarea", classes, nil)
+	o.TextContent(value)
+	return o
+}
+
+// Checkbox creates an <input type="checkbox"> with an optional value
+// attribute; pass an empty value when the checkbox does not need one.
+func Checkbox(classes []string, value string, checked bool) *Object {
+	o := Input(classes, InputTypeCheckbox, value)
+	o.SetChecked(checked)
+	return o
+}
+
 func Label(classes []string, children ...*Object) *Object {
 	return element("label", nil, children)
 }

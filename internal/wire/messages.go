@@ -168,6 +168,16 @@ type GlobalSettings struct {
 	SubmitHotkey         string             `json:"submit_hotkey"`
 	AllowedDirs          []string           `json:"allowed_dirs"`
 	Providers            []ProviderSettings `json:"providers"`
+	PredefinedPrompts    []PredefinedPrompt `json:"predefined_prompts"`
+}
+
+// PredefinedPrompt is a ready-made prompt the user can configure in the global
+// settings. Using the configured prompts is handled elsewhere; this type is
+// only about their configuration.
+type PredefinedPrompt struct {
+	Title         string `json:"title"`
+	Prompt        string `json:"prompt"`
+	InstantSubmit bool   `json:"instant_submit"`
 }
 
 type ProviderSettings struct {

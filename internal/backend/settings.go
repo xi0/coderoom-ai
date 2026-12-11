@@ -56,6 +56,36 @@ func (s *Settings) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// defaultGlobalSettings returns the settings used when no global.json exists
+// yet (fresh initialization) or when the frontend posts new settings. The
+// three predefined prompts are seeded here; existing configurations keep the
+// prompts they already have.
+func defaultGlobalSettings() *wire.GlobalSettings {
+	return &wire.GlobalSettings{
+		DefaultModifications: true,
+		DarkTheme:            true,
+		Verbosity:            wire.VerbosityMedium,
+		SubmitHotkey:         wire.SubmitHotkeyEnter,
+		PredefinedPrompts: []wire.PredefinedPrompt{
+			{
+				Title:         "Commit message",
+				Prompt:        "Suggest a brief commit message for the changes made in this session.",
+				InstantSubmit: true,
+			},
+			{
+				Title:         "Describe project",
+				Prompt:        "Describe this project.",
+				InstantSubmit: true,
+			},
+			{
+				Title:         "Update README",
+				Prompt:        "Update README.md to include",
+				InstantSubmit: false,
+			},
+		},
+	}
+}
+
 func (s *Settings) serveGlobal(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
@@ -83,12 +113,7 @@ func (s *Settings) serveGlobal(w http.ResponseWriter, r *http.Request) {
 		}
 
 		s.mu.Lock()
-		s.global = &wire.GlobalSettings{
-			DefaultModifications: true,
-			DarkTheme:            true,
-			Verbosity:            wire.VerbosityMedium,
-			SubmitHotkey:         wire.SubmitHotkeyEnter,
-		}
+		s.global = defaultGlobalSettings()
 		err = json.Unmarshal(data, s.global)
 		s.mu.Unlock()
 		if err != nil {
@@ -144,12 +169,7 @@ func (s *Settings) loadGlobal() error {
 	data, err := os.ReadFile(fileName)
 	if err != nil {
 		if os.IsNotExist(err) {
-			s.global = &wire.GlobalSettings{
-				DefaultModifications: true,
-				DarkTheme:            true,
-				Verbosity:            wire.VerbosityMedium,
-				SubmitHotkey:         wire.SubmitHotkeyEnter,
-			}
+			s.global = defaultGlobalSettings()
 			return nil
 		} else {
 			return err

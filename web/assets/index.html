@@ -89,7 +89,14 @@
 
   <dialog closedby="any" id="global-settings">
     <h2>Global Settings</h2>
+    <div class="settings-tabs" role="tablist">
+      <button type="button" class="settings-tab active" data-tab="settings">Settings</button>
+      <button type="button" class="settings-tab" data-tab="allowed-dirs">Allowed directories</button>
+      <button type="button" class="settings-tab" data-tab="predefined-prompts">Predefined prompts</button>
+    </div>
+
     <form method="dialog">
+      <div class="settings-panel" id="settings-panel-settings">
       <div class="settings-section">
         <h3>Automatically open on launch</h3>
 	<select id="auto-open-select">
@@ -129,10 +136,21 @@
         <div id="providers-list" class="providers-list"></div>
         <button type="button" id="add-provider-btn" class="secondary-btn">Add Provider</button>
       </div>
+      </div>
 
+      <div class="settings-panel hidden" id="settings-panel-allowed-dirs">
       <div class="settings-section">
         <h3>Allowed Directories</h3>
         <div id="allowed-dirs-list" class="allowed-dirs-list"></div>
+      </div>
+      </div>
+
+      <div class="settings-panel hidden" id="settings-panel-predefined-prompts">
+      <div class="settings-section">
+        <h3>Predefined prompts</h3>
+        <div id="predefined-prompts-list" class="predefined-prompts-list"></div>
+        <button type="button" id="add-predefined-prompt-btn" class="secondary-btn">New prompt</button>
+      </div>
       </div>
 
       <div class="settings-actions">
