@@ -27,6 +27,18 @@ var (
 	// prompt. It is applied when the settings are loaded and updated whenever
 	// the global settings are saved.
 	submitHotkey = wire.SubmitHotkeyEnter
+
+	// predefinedPrompts holds the prompts configured in the global settings. It
+	// is filled from the init message and refreshed whenever the global settings
+	// are saved, so that the dialog opened by the button at the left end of the
+	// prompt input always offers the current prompts.
+	predefinedPrompts []wire.PredefinedPrompt
+
+	// draggedPredefinedPrompt holds the prompt entry currently being dragged in
+	// the global settings dialog, or nil when no drag is in progress. It is set
+	// on dragstart and cleared on dragend so that the dragover handler knows
+	// which entry to move under the pointer.
+	draggedPredefinedPrompt *browser.Object
 )
 
 func butterbar(message string, isSuccess bool) {
@@ -88,6 +100,14 @@ func init() {
 	sendButton := doc.GetElementByID("send-btn")
 	sendButton.AddClickHandler(submitPrompt)
 
+	// Add handlers for the predefined prompts dialog
+
+	predefinedPromptsButton := doc.GetElementByID("predefined-prompts-btn")
+	predefinedPromptsButton.AddClickHandler(showPredefinedPrompts)
+
+	predefinedPromptsCancelButton := doc.GetElementByID("predefined-prompts-cancel-btn")
+	predefinedPromptsCancelButton.AddClickHandler(hidePredefinedPrompts)
+
 	// Add handlers for settings dialogs
 
 	saveGlobalSettingsButton := doc.GetElementByID("save-global-settings-btn")
@@ -95,6 +115,22 @@ func init() {
 
 	addProviderBtn := doc.GetElementByID("add-provider-btn")
 	addProviderBtn.AddClickHandler(addProvider)
+
+	addPredefinedPromptBtn := doc.GetElementByID("add-predefined-prompt-btn")
+	addPredefinedPromptBtn.AddClickHandler(addPredefinedPrompt)
+
+	// Dragging a predefined prompt's handle reorders the entries in the list.
+	// The drop target handlers live on the list itself so that the pointer may
+	// also be released in the gaps between entries.
+	predefinedPromptsList := doc.GetElementByID("predefined-prompts-list")
+	predefinedPromptsList.AddDragOverHandler(handlePredefinedPromptDragOver)
+	predefinedPromptsList.AddDropHandler(handlePredefinedPromptDrop)
+
+	// Tab switching inside the global settings dialog
+	tabs := doc.GetElementsByClassName("settings-tab")
+	for _, tab := range tabs {
+		tab.AddClickHandler(selectSettingsTab)
+	}
 
 	saveProjectSettingsButton := doc.GetElementByID("save-project-settings-btn")
 	saveProjectSettingsButton.AddClickHandler(saveProjectSettings)
@@ -309,6 +345,10 @@ func globalSettings(this, e *browser.Object) any {
 	dialog := doc.GetElementByID("global-settings")
 	dialog.ShowModal()
 
+	// Always open the dialog on the Settings tab, regardless of which tab was
+	// active the last time the dialog was shown.
+	showSettingsTab("settings")
+
 	go loadGlobalSettings()
 
 	return nil
@@ -380,6 +420,9 @@ func loadGlobalSettings() {
 
 	// Render allowed directories
 	renderAllowedDirs(settings.AllowedDirs)
+
+	// Render predefined prompts
+	renderPredefinedPrompts(settings.PredefinedPrompts)
 }
 
 func saveGlobalSettings(this, e *browser.Object) any {
@@ -424,6 +467,9 @@ func saveGlobalSettings(this, e *browser.Object) any {
 	// Collect allowed directories
 	allowedDirs := collectAllowedDirs()
 
+	// Collect predefined prompts
+	predefinedPrompts = collectPredefinedPrompts()
+
 	settings := wire.GlobalSettings{
 		AutoOpen:             autoOpen,
 		DefaultModifications: defaultModifications,
@@ -432,6 +478,7 @@ func saveGlobalSettings(this, e *browser.Object) any {
 		SubmitHotkey:         submitHotkeyValue,
 		Providers:            providers,
 		AllowedDirs:          allowedDirs,
+		PredefinedPrompts:    predefinedPrompts,
 	}
 
 	jsonData, err := json.Marshal(settings)
@@ -458,12 +505,52 @@ func saveGlobalSettings(this, e *browser.Object) any {
 			applyVerbosity(verbosity)
 			applySubmitHotkey(submitHotkeyValue)
 			populateProviderModelSelect(&providers)
+			updatePredefinedPromptsButton()
 		} else {
 			butterbar("Global settings NOT saved", false)
 		}
 	}()
 
 	return nil
+}
+
+// selectSettingsTab switches the visible panel in the global settings dialog.
+// The mapping between the tab and its panel comes from the data-tab attribute,
+// which names the matching panel id suffix ("settings-panel-<id>").
+func selectSettingsTab(this, e *browser.Object) any {
+	id := this.GetAttribute("data-tab")
+	if id == "" {
+		return nil
+	}
+
+	showSettingsTab(id)
+
+	return nil
+}
+
+// showSettingsTab activates the tab identified by id and shows its matching
+// panel while hiding all other tabs and panels. It is used both when the user
+// clicks a tab and when the dialog is opened (to reset to the Settings tab).
+func showSettingsTab(id string) {
+	doc := browser.Document()
+
+	// Deactivate every tab and hide every panel.
+	tabs := doc.GetElementsByClassName("settings-tab")
+	for _, tab := range tabs {
+		if tab.GetAttribute("data-tab") == id {
+			tab.AddClass("active")
+		} else {
+			tab.RemoveClass("active")
+		}
+	}
+
+	panels := doc.GetElementsByClassName("settings-panel")
+	for _, panel := range panels {
+		panel.AddClass("hidden")
+	}
+
+	// Activate the requested tab and show its panel.
+	doc.GetElementByID("settings-panel-" + id).RemoveClass("hidden")
 }
 
 func projectSettings(this, e *browser.Object) any {
@@ -817,6 +904,158 @@ func adjustPromptHeight(this, e *browser.Object) any {
 }
 
 // =============================================
+// Predefined Prompts Dialog
+// =============================================
+
+// setPromptEnabled enables or disables the prompt input together with the
+// button that opens the predefined prompts dialog. Both are enabled and
+// disabled together because a selected prompt is only useful while the prompt
+// can be submitted. It returns the prompt input element.
+func setPromptEnabled(enabled bool) *browser.Object {
+	doc := browser.Document()
+
+	prompt := doc.GetElementByID("prompt-input")
+	prompt.Disabled(!enabled)
+
+	button := doc.GetElementByID("predefined-prompts-btn")
+	button.Disabled(!enabled)
+
+	return prompt
+}
+
+// selectablePredefinedPrompts returns the configured predefined prompts that
+// have a non-empty prompt text. Prompts without text cannot be inserted into
+// the prompt input and are therefore left out of the selection dialog.
+func selectablePredefinedPrompts() []wire.PredefinedPrompt {
+	var prompts []wire.PredefinedPrompt
+
+	for _, prompt := range predefinedPrompts {
+		if onlyWhiteSpace.MatchString(prompt.Prompt) {
+			continue
+		}
+
+		prompts = append(prompts, prompt)
+	}
+
+	return prompts
+}
+
+// updatePredefinedPromptsButton shows the button that opens the predefined
+// prompts dialog when at least one prompt is configured and hides it otherwise.
+func updatePredefinedPromptsButton() {
+	button := browser.Document().GetElementByID("predefined-prompts-btn")
+
+	if len(selectablePredefinedPrompts()) == 0 {
+		button.AddClass("hidden")
+	} else {
+		button.RemoveClass("hidden")
+	}
+}
+
+// showPredefinedPrompts renders the configured prompts and opens the selection
+// dialog. It does not open an empty dialog when no prompt is configured.
+func showPredefinedPrompts(this, e *browser.Object) any {
+	e.PreventDefault()
+
+	prompts := selectablePredefinedPrompts()
+	if len(prompts) == 0 {
+		return nil
+	}
+
+	renderPredefinedPromptChoices(prompts)
+
+	dialog := browser.Document().GetElementByID("predefined-prompts-dialog")
+	dialog.ShowModal()
+
+	return nil
+}
+
+// hidePredefinedPrompts closes the predefined prompts dialog without inserting
+// a prompt.
+func hidePredefinedPrompts(this, e *browser.Object) any {
+	e.PreventDefault()
+
+	browser.Document().GetElementByID("predefined-prompts-dialog").Close()
+
+	return nil
+}
+
+// renderPredefinedPromptChoices fills the list inside the predefined prompts
+// dialog with one selectable entry per prompt.
+func renderPredefinedPromptChoices(prompts []wire.PredefinedPrompt) {
+	list := browser.Document().GetElementByID("predefined-prompts-dialog-list")
+	list.RemoveChildren()
+
+	for _, prompt := range prompts {
+		list.Append(createPredefinedPromptChoice(prompt))
+	}
+}
+
+// createPredefinedPromptChoice builds one entry of the predefined prompts
+// dialog. Its title is shown on its own line, followed by a one-line preview of
+// the prompt and, when the prompt is submitted right away after being picked,
+// an "Instant submit" badge. The prompt text and the instant submit flag are
+// carried as data attributes so that the click handler does not have to look
+// them up again.
+func createPredefinedPromptChoice(prompt wire.PredefinedPrompt) *browser.Object {
+	children := []*browser.Object{
+		browser.Span(
+			[]string{"predefined-prompt-choice-title"},
+			browser.Text(displayPredefinedPromptTitle(prompt.Title)),
+		),
+		browser.Span(
+			[]string{"predefined-prompt-choice-prompt"},
+			browser.Text(strings.TrimSpace(prompt.Prompt)),
+		),
+	}
+
+	if prompt.InstantSubmit {
+		children = append(
+			children,
+			browser.Span(
+				[]string{"predefined-prompt-instant-submit-badge"},
+				browser.Text("Instant submit"),
+			),
+		)
+	}
+
+	choice := browser.Button(
+		[]string{"predefined-prompt-choice"},
+		children...,
+	)
+	choice.SetAttribute("data-prompt", prompt.Prompt)
+	choice.SetAttribute("data-instant-submit", strconv.FormatBool(prompt.InstantSubmit))
+	choice.AddClickHandler(choosePredefinedPrompt)
+
+	return choice
+}
+
+// choosePredefinedPrompt copies the selected prompt into the prompt input and
+// closes the dialog afterwards. If the prompt has instant submit enabled, it is
+// submitted right away.
+func choosePredefinedPrompt(this, e *browser.Object) any {
+	e.PreventDefault()
+
+	text := this.GetAttribute("data-prompt")
+	instantSubmit := this.GetAttribute("data-instant-submit") == "true"
+
+	doc := browser.Document()
+	doc.GetElementByID("predefined-prompts-dialog").Close()
+
+	prompt := doc.GetElementByID("prompt-input")
+	prompt.SetValue(text)
+	adjustPromptHeight(prompt, e)
+
+	if instantSubmit {
+		return submitPrompt(prompt, e)
+	}
+
+	prompt.Focus()
+
+	return nil
+}
+
+// =============================================
 
 func submitPrompt(this, e *browser.Object) any {
 	e.PreventDefault()
@@ -829,7 +1068,7 @@ func submitPrompt(this, e *browser.Object) any {
 		return nil
 	}
 
-	prompt.Disabled(true)
+	setPromptEnabled(false)
 	addMessage(userMessage(text))
 	prompt.SetValue("")
 
@@ -885,8 +1124,7 @@ func submitPrompt(this, e *browser.Object) any {
 
 func handleClose(wasError bool) {
 	doc := browser.Document()
-	prompt := doc.GetElementByID("prompt-input")
-	prompt.Disabled(true)
+	setPromptEnabled(false)
 	wrapper := doc.GetElementsByClassName("input-wrapper")[0]
 	wrapper.RemoveClass("focus")
 
@@ -938,6 +1176,11 @@ func handleInit(message *wire.InitMessage) {
 	dir.TextContent(message.ProjectDir)
 
 	populateProviderModelSelect(&message.Providers)
+
+	// Remember the configured prompts and show the button that opens them, so
+	// they can be picked without opening the global settings dialog.
+	predefinedPrompts = message.PredefinedPrompts
+	updatePredefinedPromptsButton()
 }
 
 func populateProviderModelSelect(providers *[]wire.ProviderSettings) {
@@ -1099,8 +1342,7 @@ func handleEnablePrompt() {
 	wrapper := doc.GetElementsByClassName("input-wrapper")[0]
 	wrapper.AddClass("focus")
 
-	prompt := doc.GetElementByID("prompt-input")
-	prompt.Disabled(false)
+	prompt := setPromptEnabled(true)
 	prompt.Focus()
 }
 
@@ -1377,6 +1619,13 @@ func togglePasswordVisibility(this, e *browser.Object) any {
 }
 
 func saveInputValue(input *browser.Object) {
+	// Text areas have no type attribute but expose their value the same way as
+	// text inputs, so save them as if they were plain text fields.
+	if input.TagName() == "TEXTAREA" {
+		input.SetAttribute("data-saved", input.GetValue())
+		return
+	}
+
 	switch input.GetAttribute("type") {
 	case browser.InputTypeText:
 		input.SetAttribute("data-saved", input.GetValue())
@@ -1394,6 +1643,12 @@ func saveInputValue(input *browser.Object) {
 }
 
 func restoreInputValue(input *browser.Object) {
+	// See saveInputValue: text areas are handled like text inputs.
+	if input.TagName() == "TEXTAREA" {
+		input.SetValue(input.GetAttribute("data-saved"))
+		return
+	}
+
 	switch input.GetAttribute("type") {
 	case browser.InputTypeText:
 		input.SetValue(input.GetAttribute("data-saved"))
@@ -1654,4 +1909,453 @@ func collectAllowedDirs() []string {
 	}
 
 	return dirs
+}
+
+// =============================================
+// Predefined Prompts Helper Functions
+// =============================================
+
+func renderPredefinedPrompts(prompts []wire.PredefinedPrompt) {
+	doc := browser.Document()
+	list := doc.GetElementByID("predefined-prompts-list")
+	list.RemoveChildren()
+
+	for _, prompt := range prompts {
+		item := createPredefinedPromptElement(prompt)
+		list.Append(item)
+	}
+}
+
+// createPredefinedPromptDragHandle builds the grip icon that makes a predefined
+// prompt entry draggable. Only the handle is draggable, so selecting text in the
+// title input and the prompt textarea keeps working as usual.
+func createPredefinedPromptDragHandle() *browser.Object {
+	handle := browser.Span(
+		[]string{"predefined-prompt-drag-handle"},
+		browser.HTML(`<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.5"/><circle cx="15" cy="6" r="1.5"/><circle cx="9" cy="12" r="1.5"/><circle cx="15" cy="12" r="1.5"/><circle cx="9" cy="18" r="1.5"/><circle cx="15" cy="18" r="1.5"/></svg>`),
+	)
+	handle.SetAttribute("draggable", "true")
+	handle.SetAttribute("title", "Drag to reorder")
+	handle.SetAttribute("aria-label", "Drag to reorder")
+	handle.AddDragStartHandler(startPredefinedPromptDrag)
+	handle.AddDragEndHandler(endPredefinedPromptDrag)
+
+	return handle
+}
+
+// createPredefinedPromptElement builds one expandable entry for a predefined
+// prompt. Its layout mirrors a provider entry: a header shows the title (and a
+// preview of the prompt) together with an "Edit" button that expands the entry.
+// The expanded edit section holds the editable title, prompt and instant submit
+// fields along with Cancel, Save and Delete actions.
+func createPredefinedPromptElement(prompt wire.PredefinedPrompt) *browser.Object {
+	titleInput := browser.Input(
+		[]string{"predefined-prompt-title"},
+		browser.InputTypeText,
+		prompt.Title,
+	)
+
+	promptTextarea := browser.Textarea(
+		[]string{"predefined-prompt-prompt"},
+		prompt.Prompt,
+	)
+
+	instantSubmitCheckbox := browser.Checkbox(
+		[]string{"predefined-prompt-instant-submit"},
+		"",
+		prompt.InstantSubmit,
+	)
+
+	// Header information. The title is shown as its own line and the prompt as
+	// a one-line preview, matching how a provider shows its name and model.
+	titleDisplay := browser.Div(
+		[]string{"predefined-prompt-title-display"},
+	)
+	promptPreview := browser.Div(
+		[]string{"predefined-prompt-preview"},
+	)
+	instantSubmitBadge := browser.Span(
+		[]string{"predefined-prompt-instant-submit-badge"},
+		browser.Text("Instant submit"),
+	)
+	updatePredefinedPromptInfo(titleDisplay, promptPreview, instantSubmitBadge, prompt.Title, prompt.Prompt, prompt.InstantSubmit)
+
+	info := browser.Div(
+		[]string{"predefined-prompt-info"},
+		titleDisplay,
+		promptPreview,
+		instantSubmitBadge,
+	)
+
+	editBtn := browser.Button(
+		[]string{"predefined-prompt-edit-btn"},
+		browser.Text("Edit"),
+	)
+	editBtn.AddClickHandler(togglePredefinedPromptEdit)
+
+	actions := browser.Div(
+		[]string{"predefined-prompt-actions"},
+		editBtn,
+	)
+
+	header := browser.Div(
+		[]string{"predefined-prompt-header"},
+		createPredefinedPromptDragHandle(),
+		info,
+		actions,
+	)
+
+	cancelBtn := browser.Button(
+		[]string{"secondary-btn"},
+		browser.Text("Cancel"),
+	)
+	cancelBtn.AddClickHandler(togglePredefinedPromptEdit)
+
+	saveBtn := browser.Button(
+		nil,
+		browser.Text("Save"),
+	)
+	saveBtn.AddClickHandler(savePredefinedPrompt)
+
+	deleteBtn := browser.Button(
+		[]string{"delete-btn"},
+		browser.Text("Delete"),
+	)
+	deleteBtn.AddClickHandler(deletePredefinedPrompt)
+
+	editSection := browser.Div(
+		[]string{"predefined-prompt-edit-section"},
+		browser.Div(
+			[]string{"form-group"},
+			browser.Label(
+				nil,
+				browser.Text("Title"),
+			),
+			titleInput,
+		),
+		browser.Div(
+			[]string{"form-group"},
+			browser.Label(
+				nil,
+				browser.Text("Prompt"),
+			),
+			promptTextarea,
+		),
+		browser.Label(
+			[]string{"checkbox-label"},
+			instantSubmitCheckbox,
+			browser.Span(
+				nil,
+				browser.Text(" Instant submit"),
+			),
+		),
+		browser.Div(
+			[]string{"predefined-prompt-edit-actions"},
+			cancelBtn,
+			saveBtn,
+			deleteBtn,
+		),
+	)
+
+	return browser.Div(
+		[]string{"predefined-prompt-item"},
+		header,
+		editSection,
+	)
+}
+
+// displayPredefinedPromptTitle returns the text shown for a predefined prompt
+// in the collapsed header. An empty title gets a placeholder so the entry still
+// reads as a prompt card.
+func displayPredefinedPromptTitle(title string) string {
+	if strings.TrimSpace(title) == "" {
+		return "(untitled)"
+	}
+
+	return title
+}
+
+// updatePredefinedPromptInfo refreshes the header of a predefined prompt entry
+// from the given values. The preview is hidden when the prompt is empty and the
+// instant submit badge is only shown when the option is enabled.
+func updatePredefinedPromptInfo(titleDisplay, preview, badge *browser.Object, title, prompt string, instantSubmit bool) {
+	titleDisplay.TextContent(displayPredefinedPromptTitle(title))
+
+	if onlyWhiteSpace.MatchString(prompt) {
+		preview.TextContent("")
+		preview.AddClass("hidden")
+	} else {
+		preview.TextContent(prompt)
+		preview.RemoveClass("hidden")
+	}
+
+	if instantSubmit {
+		badge.RemoveClass("hidden")
+	} else {
+		badge.AddClass("hidden")
+	}
+}
+
+// addPredefinedPrompt appends a new, empty prompt entry to the list, expands
+// it and focuses the title input so it can be filled in right away.
+func addPredefinedPrompt(this, e *browser.Object) any {
+	doc := browser.Document()
+	list := doc.GetElementByID("predefined-prompts-list")
+
+	item := createPredefinedPromptElement(wire.PredefinedPrompt{})
+	item.SetAttribute("data-new", "true")
+	list.Append(item)
+
+	// Automatically expand the edit section for the new prompt and reflect the
+	// expanded state on the Edit button.
+	editSection := item.GetElementsByClassName("predefined-prompt-edit-section")[0]
+	editSection.AddClass("expanded")
+
+	editBtn := item.GetElementsByClassName("predefined-prompt-edit-btn")[0]
+	if editBtn != nil {
+		editBtn.TextContent("Cancel")
+	}
+
+	item.GetElementsByClassName("predefined-prompt-title")[0].Focus()
+
+	return nil
+}
+
+// startPredefinedPromptDrag remembers the prompt entry being dragged, marks it
+// so the user can see which entry moves and sets up the drag payload. Firefox
+// refuses to start a drag unless some data is set, so a token is stored even
+// though the dragged entry itself is tracked in draggedPredefinedPrompt.
+func startPredefinedPromptDrag(this, e *browser.Object) any {
+	item := this.ClosestByClassName("predefined-prompt-item")
+	if item == nil {
+		return nil
+	}
+
+	draggedPredefinedPrompt = item
+	item.AddClass("dragging")
+
+	if dataTransfer := e.DataTransfer(); dataTransfer != nil {
+		dataTransfer.SetData("text/plain", "")
+		dataTransfer.SetEffectAllowed("move")
+	}
+
+	return nil
+}
+
+// endPredefinedPromptDrag clears the drag state once the drag operation ends,
+// whether or not the entry was actually dropped.
+func endPredefinedPromptDrag(this, e *browser.Object) any {
+	if draggedPredefinedPrompt != nil {
+		draggedPredefinedPrompt.RemoveClass("dragging")
+		draggedPredefinedPrompt = nil
+	}
+
+	return nil
+}
+
+// handlePredefinedPromptDragOver moves the dragged entry under the pointer, so
+// the list previews the new order while dragging. The entry is inserted before
+// the first entry whose vertical midpoint is below the pointer and after the
+// last entry otherwise. preventDefault is required for the browser to allow a
+// drop at all.
+func handlePredefinedPromptDragOver(this, e *browser.Object) any {
+	if draggedPredefinedPrompt == nil {
+		return nil
+	}
+
+	e.PreventDefault()
+
+	if dataTransfer := e.DataTransfer(); dataTransfer != nil {
+		dataTransfer.SetDropEffect("move")
+	}
+
+	list := this
+	items := list.GetElementsByClassName("predefined-prompt-item")
+	pointerY := e.ClientY()
+
+	var target *browser.Object
+	insertBeforeTarget := false
+
+	for _, item := range items {
+		// The dragged entry is ignored so that hovering over it does not move
+		// it around; its neighbours decide where it belongs.
+		if item.Equal(draggedPredefinedPrompt) {
+			continue
+		}
+
+		target = item
+		rect := item.BoundingClientRect()
+		if pointerY < rect.Top+rect.Height/2 {
+			insertBeforeTarget = true
+			break
+		}
+		insertBeforeTarget = false
+	}
+
+	if target == nil {
+		return nil
+	}
+
+	if insertBeforeTarget {
+		list.InsertBefore(draggedPredefinedPrompt, target)
+		return nil
+	}
+
+	if next := target.NextSibling(); next != nil {
+		list.InsertBefore(draggedPredefinedPrompt, next)
+	} else {
+		list.Append(draggedPredefinedPrompt)
+	}
+
+	return nil
+}
+
+// handlePredefinedPromptDrop finishes the drag operation. The new order is
+// already applied by the dragover handler, so dropping only clears the drag
+// state. The order is persisted together with the other settings when the user
+// presses Save, because collectPredefinedPrompts reads the entries in DOM order.
+func handlePredefinedPromptDrop(this, e *browser.Object) any {
+	if draggedPredefinedPrompt == nil {
+		return nil
+	}
+
+	e.PreventDefault()
+
+	if dataTransfer := e.DataTransfer(); dataTransfer != nil {
+		dataTransfer.SetDropEffect("move")
+	}
+
+	draggedPredefinedPrompt.RemoveClass("dragging")
+	draggedPredefinedPrompt = nil
+
+	return nil
+}
+
+// togglePredefinedPromptEdit expands or collapses the edit section of a
+// predefined prompt entry, mirroring toggleProviderEdit. Cancelling an entry
+// that was added but never saved removes it again, and cancelling an existing
+// entry restores the values that were present when it was expanded.
+func togglePredefinedPromptEdit(this, e *browser.Object) any {
+	item := this.ClosestByClassName("predefined-prompt-item")
+	if item == nil {
+		return nil
+	}
+
+	editSection := item.GetElementsByClassName("predefined-prompt-edit-section")[0]
+	if editSection == nil {
+		return nil
+	}
+
+	editBtn := item.GetElementsByClassName("predefined-prompt-edit-btn")[0]
+
+	inputs := item.GetElementsByClassName("predefined-prompt-title")
+	inputs = append(inputs, item.GetElementsByClassName("predefined-prompt-prompt")...)
+	inputs = append(inputs, item.GetElementsByClassName("predefined-prompt-instant-submit")...)
+
+	expand := false
+	if !editSection.HasClass("expanded") {
+		expand = true
+		editSection.AddClass("expanded")
+	} else {
+		if item.GetAttribute("data-new") == "true" {
+			item.Remove()
+			return nil
+		}
+
+		editSection.RemoveClass("expanded")
+	}
+
+	for _, input := range inputs {
+		if expand {
+			saveInputValue(input)
+		} else {
+			restoreInputValue(input)
+		}
+	}
+
+	if editBtn != nil {
+		if expand {
+			editBtn.TextContent("Cancel")
+		} else {
+			editBtn.TextContent("Edit")
+		}
+	}
+
+	return nil
+}
+
+// savePredefinedPrompt applies the edited values to the collapsed header and
+// closes the edit section, matching saveProvider.
+func savePredefinedPrompt(this, e *browser.Object) any {
+	item := this.ClosestByClassName("predefined-prompt-item")
+	if item == nil {
+		return nil
+	}
+
+	item.RemoveAttribute("data-new")
+
+	title := item.GetElementsByClassName("predefined-prompt-title")[0].GetValue()
+	prompt := item.GetElementsByClassName("predefined-prompt-prompt")[0].GetValue()
+	instantSubmit := item.GetElementsByClassName("predefined-prompt-instant-submit")[0].GetChecked()
+
+	titleDisplay := item.GetElementsByClassName("predefined-prompt-title-display")[0]
+	preview := item.GetElementsByClassName("predefined-prompt-preview")[0]
+	badge := item.GetElementsByClassName("predefined-prompt-instant-submit-badge")[0]
+	updatePredefinedPromptInfo(titleDisplay, preview, badge, title, prompt, instantSubmit)
+
+	// Close the edit section and reset the Edit button label.
+	editSection := item.GetElementsByClassName("predefined-prompt-edit-section")[0]
+	editSection.RemoveClass("expanded")
+
+	editBtn := item.GetElementsByClassName("predefined-prompt-edit-btn")[0]
+	if editBtn != nil {
+		editBtn.TextContent("Edit")
+	}
+
+	return nil
+}
+
+func deletePredefinedPrompt(this, e *browser.Object) any {
+	e.PreventDefault()
+
+	item := this.ClosestByClassName("predefined-prompt-item")
+	if item == nil {
+		return nil
+	}
+
+	title := item.GetElementsByClassName("predefined-prompt-title")[0].GetValue()
+	if title == "" {
+		title = item.GetElementsByClassName("predefined-prompt-title-display")[0].GetTextContent()
+	}
+
+	if !browser.Confirm(fmt.Sprintf("Are you sure you want to delete the prompt %q?", title)) {
+		return nil
+	}
+
+	item.Remove()
+	return nil
+}
+
+func collectPredefinedPrompts() []wire.PredefinedPrompt {
+	doc := browser.Document()
+	list := doc.GetElementByID("predefined-prompts-list")
+	items := list.GetElementsByClassName("predefined-prompt-item")
+
+	var prompts []wire.PredefinedPrompt
+
+	for i := 0; i < len(items); i++ {
+		item := items[i]
+
+		title := item.GetElementsByClassName("predefined-prompt-title")[0].GetValue()
+		prompt := item.GetElementsByClassName("predefined-prompt-prompt")[0].GetValue()
+		instantSubmit := item.GetElementsByClassName("predefined-prompt-instant-submit")[0].GetChecked()
+
+		prompts = append(prompts, wire.PredefinedPrompt{
+			Title:         title,
+			Prompt:        prompt,
+			InstantSubmit: instantSubmit,
+		})
+	}
+
+	return prompts
 }

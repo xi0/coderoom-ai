@@ -1051,6 +1051,72 @@ html, body {
   background-color: var(--accent-hover);
 }
 
+/* Button that opens the predefined prompts dialog. It sits at the left end of
+ * the prompt input and mirrors the send button on the right, so it reuses the
+ * .send-btn styling. It is only shown when at least one predefined prompt is
+ * configured and is disabled (dimmed) while the prompt input is disabled. */
+.predefined-prompts-btn.hidden {
+  display: none;
+}
+
+.predefined-prompts-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.predefined-prompts-btn:disabled:hover {
+  background-color: var(--accent-color);
+}
+
+/* Predefined prompts dialog
+ * Each configured prompt is offered as a card-like button. The generic dialog
+ * button styling gives every button the accent background, so it is overridden
+ * here to keep the choices readable against the dialog background. */
+.predefined-prompts-dialog-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 16px;
+  /* Wide enough to be readable, but never wider than the dialog allows (the
+   * dialog itself is capped at 90vw). */
+  width: min(420px, 80vw);
+}
+
+dialog .predefined-prompt-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 10px 14px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background-color: var(--bg-tertiary);
+  color: var(--text-primary);
+  text-align: left;
+}
+
+dialog .predefined-prompt-choice:hover {
+  background-color: var(--bg-tertiary);
+  border-color: var(--accent-color);
+  color: var(--text-primary);
+  box-shadow: 0 0 0 2px var(--accent-color);
+}
+
+.predefined-prompt-choice-title {
+  font-weight: 600;
+  font-size: 0.95rem;
+}
+
+.predefined-prompt-choice-prompt {
+  font-size: 0.85rem;
+  font-weight: normal;
+  color: var(--text-secondary);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 dialog {
   /* Fits the modal directly to its content */
   width: fit-content;
@@ -1530,6 +1596,222 @@ dialog .settings-section textarea:focus {
 
 .settings-section .form-group.hidden {
   display: none;
+}
+
+/* Settings Tabs */
+.settings-tabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.settings-tab {
+  background: transparent;
+  color: var(--text-secondary);
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  padding: 8px 14px;
+  font-size: 0.9rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color 0.2s, border-color 0.2s, background-color 0.2s;
+}
+
+/* Override the generic dialog button styling, which gives every button the
+ * accent background. Tabs are flat buttons on the tab bar instead. */
+dialog .settings-tab,
+dialog .settings-tab:hover {
+  background: transparent;
+}
+
+.settings-tab:hover {
+  color: var(--text-primary);
+  background-color: var(--bg-tertiary);
+}
+
+.settings-tab.active {
+  color: var(--text-primary);
+  border-bottom-color: var(--accent-color);
+}
+
+.settings-tab.active:hover {
+  background-color: transparent;
+}
+
+.settings-panel.hidden {
+  display: none;
+}
+
+/* Predefined Prompts List
+ * Entries mirror the layout of provider entries: a header with an info block
+ * and an Edit button, plus an edit section (hidden until expanded) that holds
+ * the editable fields and Cancel/Save/Delete actions. */
+.predefined-prompts-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.predefined-prompt-item {
+  background-color: var(--bg-tertiary);
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  padding: 12px;
+}
+
+/* Entry being dragged: dimmed and outlined so it is clear which prompt is
+ * moving while the list previews the new order. */
+.predefined-prompt-item.dragging {
+  opacity: 0.5;
+  border-style: dashed;
+  border-color: var(--accent-color);
+}
+
+.predefined-prompt-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+/* Grip icon that makes an entry draggable. Only the handle is draggable, so
+ * text selection inside the fields keeps working. */
+.predefined-prompt-drag-handle {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+  border-radius: 4px;
+  color: var(--text-secondary);
+  cursor: grab;
+  user-select: none;
+  transition: background-color 0.2s, color 0.2s;
+}
+
+.predefined-prompt-drag-handle:hover {
+  background-color: var(--bg-secondary);
+  color: var(--text-primary);
+}
+
+.predefined-prompt-drag-handle:active {
+  cursor: grabbing;
+}
+
+.predefined-prompt-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+}
+
+.predefined-prompt-title-display {
+  font-weight: 600;
+  color: var(--text-primary);
+  font-size: 0.95rem;
+}
+
+.predefined-prompt-preview {
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.predefined-prompt-preview.hidden {
+  display: none;
+}
+
+.predefined-prompt-instant-submit-badge {
+  align-self: flex-start;
+  font-size: 0.75rem;
+  background-color: var(--accent-color);
+  color: white;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-weight: 500;
+}
+
+.predefined-prompt-instant-submit-badge.hidden {
+  display: none;
+}
+
+.predefined-prompt-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.predefined-prompt-actions button {
+  padding: 6px 12px;
+  font-size: 0.85rem;
+}
+
+.predefined-prompt-edit-section {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-color);
+  display: none;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.predefined-prompt-edit-section.expanded {
+  display: flex;
+}
+
+.predefined-prompt-edit-section .form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.predefined-prompt-edit-section label {
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+.predefined-prompt-edit-section .form-group textarea {
+  font-family: inherit;
+  resize: vertical;
+  min-height: 80px;
+  margin-bottom: 0;
+}
+
+.predefined-prompt-edit-section input:focus,
+.predefined-prompt-edit-section textarea:focus {
+  outline: none;
+  border-color: var(--accent-color);
+}
+
+.predefined-prompt-edit-section .checkbox-label {
+  font-size: 0.9rem;
+}
+
+.predefined-prompt-edit-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.predefined-prompt-edit-actions button {
+  padding: 6px 12px;
+  font-size: 0.85rem;
+}
+
+.predefined-prompt-edit-actions .delete-btn {
+  background-color: #ef4444;
+  color: white;
+}
+
+.predefined-prompt-edit-actions .delete-btn:hover {
+  background-color: #dc2626;
 }
 
 /* Optional: Dim the background when opened with .showModal() */

@@ -38,6 +38,13 @@ const (
 	EventClick   = "click"
 	EventInput   = "input"
 	EventKeyDown = "keydown"
+
+	// Drag and drop event names, used to reorder lists such as the predefined
+	// prompts in the global settings dialog.
+	EventDragStart = "dragstart"
+	EventDragOver  = "dragover"
+	EventDrop      = "drop"
+	EventDragEnd   = "dragend"
 )
 
 func Alert(text string) {
@@ -70,6 +77,95 @@ func (o *Object) AddInputHandler(h func(*Object, *Object) any) {
 
 func (o *Object) AddKeyDownHandler(h func(*Object, *Object) any) {
 	o.AddEventHandler(EventKeyDown, h)
+}
+
+func (o *Object) AddDragStartHandler(h func(*Object, *Object) any) {
+	o.AddEventHandler(EventDragStart, h)
+}
+
+func (o *Object) AddDragOverHandler(h func(*Object, *Object) any) {
+	o.AddEventHandler(EventDragOver, h)
+}
+
+func (o *Object) AddDropHandler(h func(*Object, *Object) any) {
+	o.AddEventHandler(EventDrop, h)
+}
+
+func (o *Object) AddDragEndHandler(h func(*Object, *Object) any) {
+	o.AddEventHandler(EventDragEnd, h)
+}
+
+// ClientY returns the vertical pointer position of a mouse or drag event in
+// viewport coordinates, e.g. the position used to hit-test a drop target.
+func (o *Object) ClientY() int {
+	clientY := o.value.Get("clientY")
+	if clientY.Type() == js.TypeNumber {
+		return clientY.Int()
+	}
+
+	return 0
+}
+
+// Rect holds the viewport coordinates of an element, as returned by
+// getBoundingClientRect. Only the fields needed for drop target hit-testing are
+// exposed.
+type Rect struct {
+	Top    int
+	Bottom int
+	Height int
+	Left   int
+	Right  int
+	Width  int
+}
+
+func (o *Object) BoundingClientRect() Rect {
+	rect := o.value.Call("getBoundingClientRect")
+
+	return Rect{
+		Top:    rect.Get("top").Int(),
+		Bottom: rect.Get("bottom").Int(),
+		Height: rect.Get("height").Int(),
+		Left:   rect.Get("left").Int(),
+		Right:  rect.Get("right").Int(),
+		Width:  rect.Get("width").Int(),
+	}
+}
+
+// DataTransfer returns the dataTransfer object of a drag or drop event. It
+// returns nil when the event does not carry one, so callers can guard against
+// synthetic or unexpected events.
+func (o *Object) DataTransfer() *DataTransfer {
+	dataTransfer := o.value.Get("dataTransfer")
+	if dataTransfer.IsNull() || dataTransfer.IsUndefined() {
+		return nil
+	}
+
+	return &DataTransfer{
+		value: dataTransfer,
+	}
+}
+
+// DataTransfer is the payload carried by a drag and drop operation. Only the
+// methods needed for reordering are wrapped.
+type DataTransfer struct {
+	value js.Value
+}
+
+// SetData stores payload data for the given format. Firefox refuses to start a
+// drag unless some data is set, so a drag operation must always call this.
+func (d *DataTransfer) SetData(format, data string) {
+	d.value.Call("setData", format, data)
+}
+
+// SetEffectAllowed sets the operations the drag source permits, e.g. "move".
+func (d *DataTransfer) SetEffectAllowed(effect string) {
+	d.value.Set("effectAllowed", effect)
+}
+
+// SetDropEffect sets the operation the current drop target accepts, e.g.
+// "move". It is shown to the user as the cursor feedback during the drag.
+func (d *DataTransfer) SetDropEffect(effect string) {
+	d.value.Set("dropEffect", effect)
 }
 
 // Key returns the value of the key property of a keyboard event, e.g. "Enter".
@@ -175,6 +271,28 @@ func (o *Object) Parent() *Object {
 	}
 }
 
+// NextSibling returns the next element sibling, or nil when there is none.
+func (o *Object) NextSibling() *Object {
+	sibling := o.value.Get("nextElementSibling")
+	if sibling.IsNull() {
+		return nil
+	}
+
+	return &Object{
+		value: sibling,
+	}
+}
+
+// Equal reports whether o and other wrap the same DOM node. Wrappers are
+// created on demand, so pointer comparison is not enough to identify nodes.
+func (o *Object) Equal(other *Object) bool {
+	if o == nil || other == nil {
+		return false
+	}
+
+	return o.value.Equal(other.value)
+}
+
 func (o *Object) ClosestByClassName(className string) *Object {
 	result := o
 
@@ -206,6 +324,11 @@ func (o *Object) ClosestByTagName(tag string) *Object {
 	}
 
 	return result
+}
+
+// TagName returns the element's tag name in upper case, e.g. "TEXTAREA".
+func (o *Object) TagName() string {
+	return o.value.Get("tagName").String()
 }
 
 func (o *Object) GetAttribute(attr string) string {

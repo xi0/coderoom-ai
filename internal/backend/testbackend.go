@@ -18,6 +18,21 @@ var (
 		"I don't really care",
 	}
 
+	// testPredefinedPrompts holds the prompts offered in test mode instead of
+	// the prompts configured in the global settings. Each one triggers one of
+	// the test actions matched by handleMessage, so the whole UI can be
+	// exercised from the predefined prompts dialog.
+	testPredefinedPrompts = []wire.PredefinedPrompt{
+		{Title: "System message", Prompt: "system", InstantSubmit: true},
+		{Title: "Reasoning message", Prompt: "reasoning", InstantSubmit: true},
+		{Title: "Tool message", Prompt: "tool", InstantSubmit: true},
+		{Title: "Plan proposal", Prompt: "proposal", InstantSubmit: true},
+		{Title: "Options", Prompt: "options", InstantSubmit: true},
+		{Title: "Blocked action", Prompt: "blocked", InstantSubmit: true},
+		{Title: "Context usage", Prompt: "context", InstantSubmit: true},
+		{Title: "Error", Prompt: "error", InstantSubmit: true},
+	}
+
 	confirmationFunc func(chan wire.BackendMessage, string, bool)
 )
 
@@ -45,6 +60,7 @@ func (be *TestBackend) Run(writeChannel chan wire.BackendMessage, readChannel ch
 	systemMessage := `The backend is running in test mode.
 
 You can use the following keywords to test different message types in the UI.
+They are also available as predefined prompts.
 
 * system
 * reasoning
@@ -57,13 +73,14 @@ You can use the following keywords to test different message types in the UI.
 
 	writeChannel <- wire.BackendMessage{
 		Init: &wire.InitMessage{
-			Modifications: be.Settings.GetDefaultModifications(),
-			DarkTheme:     be.Settings.GetDarkTheme(),
-			Verbosity:     be.Settings.GetVerbosity(),
-			SubmitHotkey:  be.Settings.GetSubmitHotkey(),
-			ProjectName:   be.Settings.GetProjectName(),
-			ProjectDir:    be.Settings.ProjectDir,
-			Providers:     be.Settings.GetProviders(),
+			Modifications:     be.Settings.GetDefaultModifications(),
+			DarkTheme:         be.Settings.GetDarkTheme(),
+			Verbosity:         be.Settings.GetVerbosity(),
+			SubmitHotkey:      be.Settings.GetSubmitHotkey(),
+			ProjectName:       be.Settings.GetProjectName(),
+			ProjectDir:        be.Settings.ProjectDir,
+			Providers:         be.Settings.GetProviders(),
+			PredefinedPrompts: testPredefinedPromptsCopy(),
 		},
 		SystemMessage: &systemMessage,
 		WorkDone:      true,
@@ -71,6 +88,14 @@ You can use the following keywords to test different message types in the UI.
 	}
 
 	select {}
+}
+
+// testPredefinedPromptsCopy returns a copy of the hardcoded test prompts so
+// that the Init message can be built without sharing the backing array.
+func testPredefinedPromptsCopy() []wire.PredefinedPrompt {
+	prompts := make([]wire.PredefinedPrompt, len(testPredefinedPrompts))
+	copy(prompts, testPredefinedPrompts)
+	return prompts
 }
 
 func (be *TestBackend) handleMessage(message wire.FrontendMessage, writeChannel chan wire.BackendMessage, sessionID string) {

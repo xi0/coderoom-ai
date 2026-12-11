@@ -1,9 +1,13 @@
 package backend
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"sort"
+	"strings"
 	"testing"
 
 	"github.com/xi0/coderoom-ai/internal/wire"
@@ -64,6 +68,108 @@ func TestLoadGlobalSubmitHotkey(t *testing.T) {
 				t.Errorf("GetSubmitHotkey() = %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+// TestDefaultGlobalSettingsPredefinedPrompts verifies that fresh settings
+// (missing global.json) are seeded with the three predefined prompts, and that
+// POSTed settings keep them when the posted JSON does not mention the field.
+func TestDefaultGlobalSettingsPredefinedPrompts(t *testing.T) {
+	want := []wire.PredefinedPrompt{
+		{
+			Title:         "Commit message",
+			Prompt:        "Suggest a brief commit message for the changes made in this session.",
+			InstantSubmit: true,
+		},
+		{
+			Title:         "Describe project",
+			Prompt:        "Describe this project.",
+			InstantSubmit: true,
+		},
+		{
+			Title:         "Update README",
+			Prompt:        "Update README.md to include",
+			InstantSubmit: false,
+		},
+	}
+
+	t.Run("fresh initialization", func(t *testing.T) {
+		dir := t.TempDir()
+
+		settings := &Settings{SettingsDir: dir, ProjectDir: dir}
+		if err := settings.loadGlobal(); err != nil {
+			t.Fatalf("loadGlobal(): %v", err)
+		}
+
+		settings.mu.Lock()
+		got := settings.global.PredefinedPrompts
+		settings.mu.Unlock()
+
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("predefined prompts = %+v, want %+v", got, want)
+		}
+	})
+
+	t.Run("post seeds defaults", func(t *testing.T) {
+		body := strings.NewReader(`{"verbosity": "high"}`)
+
+		req := httptest.NewRequest(http.MethodPost, "/settings/global", body)
+		req.Header.Set("Content-Type", "application/json")
+
+		rec := httptest.NewRecorder()
+
+		settings := &Settings{SettingsDir: t.TempDir(), ProjectDir: t.TempDir()}
+		settings.serveGlobal(rec, req)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("serveGlobal() status = %d, want %d", rec.Code, http.StatusOK)
+		}
+
+		settings.mu.Lock()
+		got := settings.global.PredefinedPrompts
+		verbosity := settings.global.Verbosity
+		settings.mu.Unlock()
+
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("predefined prompts = %+v, want %+v", got, want)
+		}
+
+		if verbosity != wire.VerbosityHigh {
+			t.Errorf("verbosity = %q, want %q", verbosity, wire.VerbosityHigh)
+		}
+	})
+}
+
+// TestGetPredefinedPrompts verifies that the configured predefined prompts are
+// returned as a copy, so that callers cannot modify the stored settings, and
+// that they are nil when no global settings are loaded.
+func TestGetPredefinedPrompts(t *testing.T) {
+	dir := t.TempDir()
+
+	settings := &Settings{SettingsDir: dir, ProjectDir: dir}
+	if err := settings.loadGlobal(); err != nil {
+		t.Fatalf("loadGlobal(): %v", err)
+	}
+
+	got := settings.GetPredefinedPrompts()
+	if len(got) != 3 {
+		t.Fatalf("GetPredefinedPrompts() returned %d prompts, want 3", len(got))
+	}
+
+	got[0].Title = "changed"
+
+	if again := settings.GetPredefinedPrompts(); again[0].Title == "changed" {
+		t.Error("GetPredefinedPrompts() does not return a copy")
+	}
+}
+
+// TestGetPredefinedPromptsWithoutGlobalSettings verifies that a Settings value
+// without loaded global settings reports no predefined prompts.
+func TestGetPredefinedPromptsWithoutGlobalSettings(t *testing.T) {
+	settings := &Settings{}
+
+	if got := settings.GetPredefinedPrompts(); got != nil {
+		t.Errorf("GetPredefinedPrompts() = %+v, want nil", got)
 	}
 }
 

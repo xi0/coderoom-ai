@@ -74,6 +74,9 @@ type InitMessage struct {
 	ProjectName   string             `json:"project_name"`
 	ProjectDir    string             `json:"project_dir"`
 	Providers     []ProviderSettings `json:"providers"`
+	// PredefinedPrompts holds the prompts configured in the global settings so
+	// that the prompt input can offer them without opening the settings dialog.
+	PredefinedPrompts []PredefinedPrompt `json:"predefined_prompts"`
 }
 
 type ToolMessage struct {
@@ -168,6 +171,17 @@ type GlobalSettings struct {
 	SubmitHotkey         string             `json:"submit_hotkey"`
 	AllowedDirs          []string           `json:"allowed_dirs"`
 	Providers            []ProviderSettings `json:"providers"`
+	PredefinedPrompts    []PredefinedPrompt `json:"predefined_prompts"`
+}
+
+// PredefinedPrompt is a ready-made prompt the user can configure in the global
+// settings and pick from the dialog opened by the button at the left end of the
+// prompt input. When InstantSubmit is set, picking the prompt submits it right
+// away instead of only copying it into the prompt input.
+type PredefinedPrompt struct {
+	Title         string `json:"title"`
+	Prompt        string `json:"prompt"`
+	InstantSubmit bool   `json:"instant_submit"`
 }
 
 type ProviderSettings struct {
