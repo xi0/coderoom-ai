@@ -56,13 +56,14 @@ func (be *OpenAI) chat(writeChannel chan wire.BackendMessage, readChannel chan w
 
 	writeChannel <- wire.BackendMessage{
 		Init: &wire.InitMessage{
-			Modifications: be.Settings.GetDefaultModifications(),
-			DarkTheme:     be.Settings.GetDarkTheme(),
-			Verbosity:     be.Settings.GetVerbosity(),
-			SubmitHotkey:  be.Settings.GetSubmitHotkey(),
-			ProjectName:   be.Settings.GetProjectName(),
-			ProjectDir:    be.Settings.ProjectDir,
-			Providers:     be.Settings.GetProviders(),
+			Modifications:     be.Settings.GetDefaultModifications(),
+			DarkTheme:         be.Settings.GetDarkTheme(),
+			Verbosity:         be.Settings.GetVerbosity(),
+			SubmitHotkey:      be.Settings.GetSubmitHotkey(),
+			ProjectName:       be.Settings.GetProjectName(),
+			ProjectDir:        be.Settings.ProjectDir,
+			Providers:         be.Settings.GetProviders(),
+			PredefinedPrompts: be.Settings.GetPredefinedPrompts(),
 		},
 	}
 

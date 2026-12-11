@@ -140,6 +140,39 @@ func TestDefaultGlobalSettingsPredefinedPrompts(t *testing.T) {
 	})
 }
 
+// TestGetPredefinedPrompts verifies that the configured predefined prompts are
+// returned as a copy, so that callers cannot modify the stored settings, and
+// that they are nil when no global settings are loaded.
+func TestGetPredefinedPrompts(t *testing.T) {
+	dir := t.TempDir()
+
+	settings := &Settings{SettingsDir: dir, ProjectDir: dir}
+	if err := settings.loadGlobal(); err != nil {
+		t.Fatalf("loadGlobal(): %v", err)
+	}
+
+	got := settings.GetPredefinedPrompts()
+	if len(got) != 3 {
+		t.Fatalf("GetPredefinedPrompts() returned %d prompts, want 3", len(got))
+	}
+
+	got[0].Title = "changed"
+
+	if again := settings.GetPredefinedPrompts(); again[0].Title == "changed" {
+		t.Error("GetPredefinedPrompts() does not return a copy")
+	}
+}
+
+// TestGetPredefinedPromptsWithoutGlobalSettings verifies that a Settings value
+// without loaded global settings reports no predefined prompts.
+func TestGetPredefinedPromptsWithoutGlobalSettings(t *testing.T) {
+	settings := &Settings{}
+
+	if got := settings.GetPredefinedPrompts(); got != nil {
+		t.Errorf("GetPredefinedPrompts() = %+v, want nil", got)
+	}
+}
+
 func TestMatchingFiles(t *testing.T) {
 	tmpDir, err := os.MkdirTemp("", "blockingfiles_test_*")
 	if err != nil {

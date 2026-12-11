@@ -27,6 +27,12 @@ var (
 	// prompt. It is applied when the settings are loaded and updated whenever
 	// the global settings are saved.
 	submitHotkey = wire.SubmitHotkeyEnter
+
+	// predefinedPrompts holds the prompts configured in the global settings. It
+	// is filled from the init message and refreshed whenever the global settings
+	// are saved, so that the dialog opened by the button at the left end of the
+	// prompt input always offers the current prompts.
+	predefinedPrompts []wire.PredefinedPrompt
 )
 
 func butterbar(message string, isSuccess bool) {
@@ -87,6 +93,14 @@ func init() {
 
 	sendButton := doc.GetElementByID("send-btn")
 	sendButton.AddClickHandler(submitPrompt)
+
+	// Add handlers for the predefined prompts dialog
+
+	predefinedPromptsButton := doc.GetElementByID("predefined-prompts-btn")
+	predefinedPromptsButton.AddClickHandler(showPredefinedPrompts)
+
+	predefinedPromptsCancelButton := doc.GetElementByID("predefined-prompts-cancel-btn")
+	predefinedPromptsCancelButton.AddClickHandler(hidePredefinedPrompts)
 
 	// Add handlers for settings dialogs
 
@@ -441,7 +455,7 @@ func saveGlobalSettings(this, e *browser.Object) any {
 	allowedDirs := collectAllowedDirs()
 
 	// Collect predefined prompts
-	predefinedPrompts := collectPredefinedPrompts()
+	predefinedPrompts = collectPredefinedPrompts()
 
 	settings := wire.GlobalSettings{
 		AutoOpen:             autoOpen,
@@ -478,6 +492,7 @@ func saveGlobalSettings(this, e *browser.Object) any {
 			applyVerbosity(verbosity)
 			applySubmitHotkey(submitHotkeyValue)
 			populateProviderModelSelect(&providers)
+			updatePredefinedPromptsButton()
 		} else {
 			butterbar("Global settings NOT saved", false)
 		}
@@ -876,6 +891,158 @@ func adjustPromptHeight(this, e *browser.Object) any {
 }
 
 // =============================================
+// Predefined Prompts Dialog
+// =============================================
+
+// setPromptEnabled enables or disables the prompt input together with the
+// button that opens the predefined prompts dialog. Both are enabled and
+// disabled together because a selected prompt is only useful while the prompt
+// can be submitted. It returns the prompt input element.
+func setPromptEnabled(enabled bool) *browser.Object {
+	doc := browser.Document()
+
+	prompt := doc.GetElementByID("prompt-input")
+	prompt.Disabled(!enabled)
+
+	button := doc.GetElementByID("predefined-prompts-btn")
+	button.Disabled(!enabled)
+
+	return prompt
+}
+
+// selectablePredefinedPrompts returns the configured predefined prompts that
+// have a non-empty prompt text. Prompts without text cannot be inserted into
+// the prompt input and are therefore left out of the selection dialog.
+func selectablePredefinedPrompts() []wire.PredefinedPrompt {
+	var prompts []wire.PredefinedPrompt
+
+	for _, prompt := range predefinedPrompts {
+		if onlyWhiteSpace.MatchString(prompt.Prompt) {
+			continue
+		}
+
+		prompts = append(prompts, prompt)
+	}
+
+	return prompts
+}
+
+// updatePredefinedPromptsButton shows the button that opens the predefined
+// prompts dialog when at least one prompt is configured and hides it otherwise.
+func updatePredefinedPromptsButton() {
+	button := browser.Document().GetElementByID("predefined-prompts-btn")
+
+	if len(selectablePredefinedPrompts()) == 0 {
+		button.AddClass("hidden")
+	} else {
+		button.RemoveClass("hidden")
+	}
+}
+
+// showPredefinedPrompts renders the configured prompts and opens the selection
+// dialog. It does not open an empty dialog when no prompt is configured.
+func showPredefinedPrompts(this, e *browser.Object) any {
+	e.PreventDefault()
+
+	prompts := selectablePredefinedPrompts()
+	if len(prompts) == 0 {
+		return nil
+	}
+
+	renderPredefinedPromptChoices(prompts)
+
+	dialog := browser.Document().GetElementByID("predefined-prompts-dialog")
+	dialog.ShowModal()
+
+	return nil
+}
+
+// hidePredefinedPrompts closes the predefined prompts dialog without inserting
+// a prompt.
+func hidePredefinedPrompts(this, e *browser.Object) any {
+	e.PreventDefault()
+
+	browser.Document().GetElementByID("predefined-prompts-dialog").Close()
+
+	return nil
+}
+
+// renderPredefinedPromptChoices fills the list inside the predefined prompts
+// dialog with one selectable entry per prompt.
+func renderPredefinedPromptChoices(prompts []wire.PredefinedPrompt) {
+	list := browser.Document().GetElementByID("predefined-prompts-dialog-list")
+	list.RemoveChildren()
+
+	for _, prompt := range prompts {
+		list.Append(createPredefinedPromptChoice(prompt))
+	}
+}
+
+// createPredefinedPromptChoice builds one entry of the predefined prompts
+// dialog. Its title is shown on its own line, followed by a one-line preview of
+// the prompt and, when the prompt is submitted right away after being picked,
+// an "Instant submit" badge. The prompt text and the instant submit flag are
+// carried as data attributes so that the click handler does not have to look
+// them up again.
+func createPredefinedPromptChoice(prompt wire.PredefinedPrompt) *browser.Object {
+	children := []*browser.Object{
+		browser.Span(
+			[]string{"predefined-prompt-choice-title"},
+			browser.Text(displayPredefinedPromptTitle(prompt.Title)),
+		),
+		browser.Span(
+			[]string{"predefined-prompt-choice-prompt"},
+			browser.Text(strings.TrimSpace(prompt.Prompt)),
+		),
+	}
+
+	if prompt.InstantSubmit {
+		children = append(
+			children,
+			browser.Span(
+				[]string{"predefined-prompt-instant-submit-badge"},
+				browser.Text("Instant submit"),
+			),
+		)
+	}
+
+	choice := browser.Button(
+		[]string{"predefined-prompt-choice"},
+		children...,
+	)
+	choice.SetAttribute("data-prompt", prompt.Prompt)
+	choice.SetAttribute("data-instant-submit", strconv.FormatBool(prompt.InstantSubmit))
+	choice.AddClickHandler(choosePredefinedPrompt)
+
+	return choice
+}
+
+// choosePredefinedPrompt copies the selected prompt into the prompt input and
+// closes the dialog afterwards. If the prompt has instant submit enabled, it is
+// submitted right away.
+func choosePredefinedPrompt(this, e *browser.Object) any {
+	e.PreventDefault()
+
+	text := this.GetAttribute("data-prompt")
+	instantSubmit := this.GetAttribute("data-instant-submit") == "true"
+
+	doc := browser.Document()
+	doc.GetElementByID("predefined-prompts-dialog").Close()
+
+	prompt := doc.GetElementByID("prompt-input")
+	prompt.SetValue(text)
+	adjustPromptHeight(prompt, e)
+
+	if instantSubmit {
+		return submitPrompt(prompt, e)
+	}
+
+	prompt.Focus()
+
+	return nil
+}
+
+// =============================================
 
 func submitPrompt(this, e *browser.Object) any {
 	e.PreventDefault()
@@ -888,7 +1055,7 @@ func submitPrompt(this, e *browser.Object) any {
 		return nil
 	}
 
-	prompt.Disabled(true)
+	setPromptEnabled(false)
 	addMessage(userMessage(text))
 	prompt.SetValue("")
 
@@ -944,8 +1111,7 @@ func submitPrompt(this, e *browser.Object) any {
 
 func handleClose(wasError bool) {
 	doc := browser.Document()
-	prompt := doc.GetElementByID("prompt-input")
-	prompt.Disabled(true)
+	setPromptEnabled(false)
 	wrapper := doc.GetElementsByClassName("input-wrapper")[0]
 	wrapper.RemoveClass("focus")
 
@@ -997,6 +1163,11 @@ func handleInit(message *wire.InitMessage) {
 	dir.TextContent(message.ProjectDir)
 
 	populateProviderModelSelect(&message.Providers)
+
+	// Remember the configured prompts and show the button that opens them, so
+	// they can be picked without opening the global settings dialog.
+	predefinedPrompts = message.PredefinedPrompts
+	updatePredefinedPromptsButton()
 }
 
 func populateProviderModelSelect(providers *[]wire.ProviderSettings) {
@@ -1158,8 +1329,7 @@ func handleEnablePrompt() {
 	wrapper := doc.GetElementsByClassName("input-wrapper")[0]
 	wrapper.AddClass("focus")
 
-	prompt := doc.GetElementByID("prompt-input")
-	prompt.Disabled(false)
+	prompt := setPromptEnabled(true)
 	prompt.Focus()
 }
 

@@ -78,6 +78,9 @@
       <div class="input-area">
         <div id="context-usage" class="context-usage hidden" title=""></div>
         <div class="input-wrapper">
+          <button id="predefined-prompts-btn" class="send-btn predefined-prompts-btn hidden" aria-label="Predefined prompts" title="Predefined prompts">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="9" y1="6" x2="21" y2="6"/><line x1="9" y1="12" x2="21" y2="12"/><line x1="9" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>
+          </button>
           <textarea id="prompt-input" rows="1" placeholder="Type your prompt here... Enter submits, Shift+Enter adds a newline" disabled></textarea>
           <button id="send-btn" class="send-btn" aria-label="Send">
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
@@ -221,6 +224,14 @@
         <button type="button">Reset session</button>
       </div>
     </form>
+  </dialog>
+
+  <dialog closedby="any" id="predefined-prompts-dialog">
+    <h2>Predefined prompts</h2>
+    <div id="predefined-prompts-dialog-list" class="predefined-prompts-dialog-list"></div>
+    <div class="settings-actions">
+      <button type="button" id="predefined-prompts-cancel-btn" class="secondary-btn">Cancel</button>
+    </div>
   </dialog>
 
   <script>

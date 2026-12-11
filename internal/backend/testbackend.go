@@ -57,13 +57,14 @@ You can use the following keywords to test different message types in the UI.
 
 	writeChannel <- wire.BackendMessage{
 		Init: &wire.InitMessage{
-			Modifications: be.Settings.GetDefaultModifications(),
-			DarkTheme:     be.Settings.GetDarkTheme(),
-			Verbosity:     be.Settings.GetVerbosity(),
-			SubmitHotkey:  be.Settings.GetSubmitHotkey(),
-			ProjectName:   be.Settings.GetProjectName(),
-			ProjectDir:    be.Settings.ProjectDir,
-			Providers:     be.Settings.GetProviders(),
+			Modifications:     be.Settings.GetDefaultModifications(),
+			DarkTheme:         be.Settings.GetDarkTheme(),
+			Verbosity:         be.Settings.GetVerbosity(),
+			SubmitHotkey:      be.Settings.GetSubmitHotkey(),
+			ProjectName:       be.Settings.GetProjectName(),
+			ProjectDir:        be.Settings.ProjectDir,
+			Providers:         be.Settings.GetProviders(),
+			PredefinedPrompts: be.Settings.GetPredefinedPrompts(),
 		},
 		SystemMessage: &systemMessage,
 		WorkDone:      true,

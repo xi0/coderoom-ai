@@ -1051,6 +1051,72 @@ html, body {
   background-color: var(--accent-hover);
 }
 
+/* Button that opens the predefined prompts dialog. It sits at the left end of
+ * the prompt input and mirrors the send button on the right, so it reuses the
+ * .send-btn styling. It is only shown when at least one predefined prompt is
+ * configured and is disabled (dimmed) while the prompt input is disabled. */
+.predefined-prompts-btn.hidden {
+  display: none;
+}
+
+.predefined-prompts-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.predefined-prompts-btn:disabled:hover {
+  background-color: var(--accent-color);
+}
+
+/* Predefined prompts dialog
+ * Each configured prompt is offered as a card-like button. The generic dialog
+ * button styling gives every button the accent background, so it is overridden
+ * here to keep the choices readable against the dialog background. */
+.predefined-prompts-dialog-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 16px;
+  /* Wide enough to be readable, but never wider than the dialog allows (the
+   * dialog itself is capped at 90vw). */
+  width: min(420px, 80vw);
+}
+
+dialog .predefined-prompt-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 10px 14px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background-color: var(--bg-tertiary);
+  color: var(--text-primary);
+  text-align: left;
+}
+
+dialog .predefined-prompt-choice:hover {
+  background-color: var(--bg-tertiary);
+  border-color: var(--accent-color);
+  color: var(--text-primary);
+  box-shadow: 0 0 0 2px var(--accent-color);
+}
+
+.predefined-prompt-choice-title {
+  font-weight: 600;
+  font-size: 0.95rem;
+}
+
+.predefined-prompt-choice-prompt {
+  font-size: 0.85rem;
+  font-weight: normal;
+  color: var(--text-secondary);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 dialog {
   /* Fits the modal directly to its content */
   width: fit-content;

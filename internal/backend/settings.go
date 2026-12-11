@@ -379,6 +379,23 @@ func (s *Settings) GetProviders() []wire.ProviderSettings {
 	return providers
 }
 
+// GetPredefinedPrompts returns the prompts configured in the global settings.
+// The returned slice is a copy so that callers may use it without holding the
+// mutex, mirroring GetProviders.
+func (s *Settings) GetPredefinedPrompts() []wire.PredefinedPrompt {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if s.global == nil {
+		return nil
+	}
+
+	prompts := make([]wire.PredefinedPrompt, len(s.global.PredefinedPrompts))
+	copy(prompts, s.global.PredefinedPrompts)
+
+	return prompts
+}
+
 func (s *Settings) GetBuildProjectTool() *wire.ToolSettings {
 	s.mu.Lock()
 	defer s.mu.Unlock()

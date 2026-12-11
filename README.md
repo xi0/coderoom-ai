@@ -177,6 +177,7 @@ The external dependencies are intentionally few:
 - **Context usage indicator** — labeled "Context window used: N%" showing the percentage of the model's context window used in the current session. It sits in the unused area to the left of the prompt input (in the page gutter) without shrinking the prompt, and moves below the prompt on small screens. Its background doubles as a progress bar that fills up to the used percentage (capped at 100%), and once usage reaches 90% the bar and the label turn red to warn that the context window is nearly exhausted. Hovering the indicator reveals the used and limit token counts.
 - **Plans, options and blocked actions** — `propose_plan`, `present_options` and blocked command tools all render as messages with explicit buttons, so the agent can ask a question without a free form confirmation prompt.
 - **Prompt submit hotkey** — configurable in Global Settings. Either *Enter submits, Shift+Enter adds a newline* (the default) or *Ctrl+Enter submits, Enter adds a newline*. The prompt placeholder always mentions the hotkeys that are currently active.
+- **Predefined prompts** — configured in Global Settings (*Predefined prompts* tab). When at least one prompt is configured, a button at the left end of the prompt input (styled like the send button on the right, with a "Predefined prompts" tooltip) opens a dialog listing them. Selecting a prompt copies it into the prompt input and closes the dialog; prompts with *Instant submit* enabled are submitted right away. Prompts without any text are not offered and the button is hidden when no prompt is configured. The button is disabled together with the prompt input while the agent is working.
 
 ### Test mode
 
@@ -241,6 +242,13 @@ Global settings are edited in the *Global Settings* dialog and stored in `~/.con
       "api_key": "sk-...",
       "default": true
     }
+  ],
+  "predefined_prompts": [
+    {
+      "title": "Commit message",
+      "prompt": "Suggest a brief commit message for the changes made in this session.",
+      "instant_submit": true
+    }
   ]
 }
 ```
@@ -254,6 +262,7 @@ Global settings are edited in the *Global Settings* dialog and stored in `~/.con
 | `submit_hotkey` | One of `enter` (Enter submits, Shift+Enter adds a newline — the default) or `ctrl_enter` (Ctrl+Enter submits, Enter adds a newline). Unknown values fall back to `enter`. |
 | `allowed_dirs` | Project directories the user has allowed. Removing an entry makes the next session ask again. |
 | `providers` | Configured provider/model entries. `default` marks the provider used when no specific one is selected; API keys are never sent back to the browser. |
+| `predefined_prompts` | Prompts offered by the button at the left end of the prompt input. `title` labels the entry, `prompt` is the text inserted into the prompt input and `instant_submit` submits it right away instead of only inserting it. New installations are seeded with three example prompts. |
 
 ### Project Configuration (`coderoom-ai.json`)
 
