@@ -33,6 +33,12 @@ var (
 	// are saved, so that the dialog opened by the button at the left end of the
 	// prompt input always offers the current prompts.
 	predefinedPrompts []wire.PredefinedPrompt
+
+	// draggedPredefinedPrompt holds the prompt entry currently being dragged in
+	// the global settings dialog, or nil when no drag is in progress. It is set
+	// on dragstart and cleared on dragend so that the dragover handler knows
+	// which entry to move under the pointer.
+	draggedPredefinedPrompt *browser.Object
 )
 
 func butterbar(message string, isSuccess bool) {
@@ -112,6 +118,13 @@ func init() {
 
 	addPredefinedPromptBtn := doc.GetElementByID("add-predefined-prompt-btn")
 	addPredefinedPromptBtn.AddClickHandler(addPredefinedPrompt)
+
+	// Dragging a predefined prompt's handle reorders the entries in the list.
+	// The drop target handlers live on the list itself so that the pointer may
+	// also be released in the gaps between entries.
+	predefinedPromptsList := doc.GetElementByID("predefined-prompts-list")
+	predefinedPromptsList.AddDragOverHandler(handlePredefinedPromptDragOver)
+	predefinedPromptsList.AddDropHandler(handlePredefinedPromptDrop)
 
 	// Tab switching inside the global settings dialog
 	tabs := doc.GetElementsByClassName("settings-tab")
@@ -1913,6 +1926,23 @@ func renderPredefinedPrompts(prompts []wire.PredefinedPrompt) {
 	}
 }
 
+// createPredefinedPromptDragHandle builds the grip icon that makes a predefined
+// prompt entry draggable. Only the handle is draggable, so selecting text in the
+// title input and the prompt textarea keeps working as usual.
+func createPredefinedPromptDragHandle() *browser.Object {
+	handle := browser.Span(
+		[]string{"predefined-prompt-drag-handle"},
+		browser.HTML(`<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.5"/><circle cx="15" cy="6" r="1.5"/><circle cx="9" cy="12" r="1.5"/><circle cx="15" cy="12" r="1.5"/><circle cx="9" cy="18" r="1.5"/><circle cx="15" cy="18" r="1.5"/></svg>`),
+	)
+	handle.SetAttribute("draggable", "true")
+	handle.SetAttribute("title", "Drag to reorder")
+	handle.SetAttribute("aria-label", "Drag to reorder")
+	handle.AddDragStartHandler(startPredefinedPromptDrag)
+	handle.AddDragEndHandler(endPredefinedPromptDrag)
+
+	return handle
+}
+
 // createPredefinedPromptElement builds one expandable entry for a predefined
 // prompt. Its layout mirrors a provider entry: a header shows the title (and a
 // preview of the prompt) together with an "Edit" button that expands the entry.
@@ -1970,6 +2000,7 @@ func createPredefinedPromptElement(prompt wire.PredefinedPrompt) *browser.Object
 
 	header := browser.Div(
 		[]string{"predefined-prompt-header"},
+		createPredefinedPromptDragHandle(),
 		info,
 		actions,
 	)
@@ -2086,6 +2117,116 @@ func addPredefinedPrompt(this, e *browser.Object) any {
 	}
 
 	item.GetElementsByClassName("predefined-prompt-title")[0].Focus()
+
+	return nil
+}
+
+// startPredefinedPromptDrag remembers the prompt entry being dragged, marks it
+// so the user can see which entry moves and sets up the drag payload. Firefox
+// refuses to start a drag unless some data is set, so a token is stored even
+// though the dragged entry itself is tracked in draggedPredefinedPrompt.
+func startPredefinedPromptDrag(this, e *browser.Object) any {
+	item := this.ClosestByClassName("predefined-prompt-item")
+	if item == nil {
+		return nil
+	}
+
+	draggedPredefinedPrompt = item
+	item.AddClass("dragging")
+
+	if dataTransfer := e.DataTransfer(); dataTransfer != nil {
+		dataTransfer.SetData("text/plain", "")
+		dataTransfer.SetEffectAllowed("move")
+	}
+
+	return nil
+}
+
+// endPredefinedPromptDrag clears the drag state once the drag operation ends,
+// whether or not the entry was actually dropped.
+func endPredefinedPromptDrag(this, e *browser.Object) any {
+	if draggedPredefinedPrompt != nil {
+		draggedPredefinedPrompt.RemoveClass("dragging")
+		draggedPredefinedPrompt = nil
+	}
+
+	return nil
+}
+
+// handlePredefinedPromptDragOver moves the dragged entry under the pointer, so
+// the list previews the new order while dragging. The entry is inserted before
+// the first entry whose vertical midpoint is below the pointer and after the
+// last entry otherwise. preventDefault is required for the browser to allow a
+// drop at all.
+func handlePredefinedPromptDragOver(this, e *browser.Object) any {
+	if draggedPredefinedPrompt == nil {
+		return nil
+	}
+
+	e.PreventDefault()
+
+	if dataTransfer := e.DataTransfer(); dataTransfer != nil {
+		dataTransfer.SetDropEffect("move")
+	}
+
+	list := this
+	items := list.GetElementsByClassName("predefined-prompt-item")
+	pointerY := e.ClientY()
+
+	var target *browser.Object
+	insertBeforeTarget := false
+
+	for _, item := range items {
+		// The dragged entry is ignored so that hovering over it does not move
+		// it around; its neighbours decide where it belongs.
+		if item.Equal(draggedPredefinedPrompt) {
+			continue
+		}
+
+		target = item
+		rect := item.BoundingClientRect()
+		if pointerY < rect.Top+rect.Height/2 {
+			insertBeforeTarget = true
+			break
+		}
+		insertBeforeTarget = false
+	}
+
+	if target == nil {
+		return nil
+	}
+
+	if insertBeforeTarget {
+		list.InsertBefore(draggedPredefinedPrompt, target)
+		return nil
+	}
+
+	if next := target.NextSibling(); next != nil {
+		list.InsertBefore(draggedPredefinedPrompt, next)
+	} else {
+		list.Append(draggedPredefinedPrompt)
+	}
+
+	return nil
+}
+
+// handlePredefinedPromptDrop finishes the drag operation. The new order is
+// already applied by the dragover handler, so dropping only clears the drag
+// state. The order is persisted together with the other settings when the user
+// presses Save, because collectPredefinedPrompts reads the entries in DOM order.
+func handlePredefinedPromptDrop(this, e *browser.Object) any {
+	if draggedPredefinedPrompt == nil {
+		return nil
+	}
+
+	e.PreventDefault()
+
+	if dataTransfer := e.DataTransfer(); dataTransfer != nil {
+		dataTransfer.SetDropEffect("move")
+	}
+
+	draggedPredefinedPrompt.RemoveClass("dragging")
+	draggedPredefinedPrompt = nil
 
 	return nil
 }
