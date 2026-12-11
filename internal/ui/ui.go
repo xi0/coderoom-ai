@@ -21,7 +21,7 @@ var (
 	webSocket            *browser.WebSocket
 	onlyWhiteSpace       = regexp.MustCompile("^\\s*$")
 	providerModelMatch   = regexp.MustCompile("^([0-9]+)/([0-9]+)$")
-	providerModelIDMatch = regexp.MustCompile("^([^/]+)/([^/]+)$")
+	providerModelIDMatch = regexp.MustCompile("^([^/]+)/(.+)$")
 
 	// submitHotkey holds the currently active key combination that submits the
 	// prompt. It is applied when the settings are loaded and updated whenever
