@@ -191,6 +191,10 @@ With `-testmode` the backend makes no API calls. Instead, the prompt text is mat
 | `proposal` | Plan proposal with Proceed / Decline buttons |
 | `options` | Option list with a Proceed button |
 | `blocked` | Blocked action with Allow / Deny buttons |
+| `context` | Context usage indicator stepping through several percentages |
+| `error` | Error message with a Retry button |
+
+In test mode the predefined prompts are hardcoded to one entry per keyword above instead of coming from the global settings, so every UI message type can be triggered from the predefined prompts dialog.
 
 ### Logging
 
