@@ -318,6 +318,10 @@ func globalSettings(this, e *browser.Object) any {
 	dialog := doc.GetElementByID("global-settings")
 	dialog.ShowModal()
 
+	// Always open the dialog on the Settings tab, regardless of which tab was
+	// active the last time the dialog was shown.
+	showSettingsTab("settings")
+
 	go loadGlobalSettings()
 
 	return nil
@@ -486,17 +490,30 @@ func saveGlobalSettings(this, e *browser.Object) any {
 // The mapping between the tab and its panel comes from the data-tab attribute,
 // which names the matching panel id suffix ("settings-panel-<id>").
 func selectSettingsTab(this, e *browser.Object) any {
-	doc := browser.Document()
-
 	id := this.GetAttribute("data-tab")
 	if id == "" {
 		return nil
 	}
 
+	showSettingsTab(id)
+
+	return nil
+}
+
+// showSettingsTab activates the tab identified by id and shows its matching
+// panel while hiding all other tabs and panels. It is used both when the user
+// clicks a tab and when the dialog is opened (to reset to the Settings tab).
+func showSettingsTab(id string) {
+	doc := browser.Document()
+
 	// Deactivate every tab and hide every panel.
 	tabs := doc.GetElementsByClassName("settings-tab")
 	for _, tab := range tabs {
-		tab.RemoveClass("active")
+		if tab.GetAttribute("data-tab") == id {
+			tab.AddClass("active")
+		} else {
+			tab.RemoveClass("active")
+		}
 	}
 
 	panels := doc.GetElementsByClassName("settings-panel")
@@ -504,11 +521,8 @@ func selectSettingsTab(this, e *browser.Object) any {
 		panel.AddClass("hidden")
 	}
 
-	// Activate the clicked tab and show its panel.
-	this.AddClass("active")
+	// Activate the requested tab and show its panel.
 	doc.GetElementByID("settings-panel-" + id).RemoveClass("hidden")
-
-	return nil
 }
 
 func projectSettings(this, e *browser.Object) any {
@@ -1422,6 +1436,13 @@ func togglePasswordVisibility(this, e *browser.Object) any {
 }
 
 func saveInputValue(input *browser.Object) {
+	// Text areas have no type attribute but expose their value the same way as
+	// text inputs, so save them as if they were plain text fields.
+	if input.TagName() == "TEXTAREA" {
+		input.SetAttribute("data-saved", input.GetValue())
+		return
+	}
+
 	switch input.GetAttribute("type") {
 	case browser.InputTypeText:
 		input.SetAttribute("data-saved", input.GetValue())
@@ -1439,6 +1460,12 @@ func saveInputValue(input *browser.Object) {
 }
 
 func restoreInputValue(input *browser.Object) {
+	// See saveInputValue: text areas are handled like text inputs.
+	if input.TagName() == "TEXTAREA" {
+		input.SetValue(input.GetAttribute("data-saved"))
+		return
+	}
+
 	switch input.GetAttribute("type") {
 	case browser.InputTypeText:
 		input.SetValue(input.GetAttribute("data-saved"))
@@ -1717,8 +1744,10 @@ func renderPredefinedPrompts(prompts []wire.PredefinedPrompt) {
 }
 
 // createPredefinedPromptElement builds one expandable entry for a predefined
-// prompt. The header shows the title and toggles the entry; when expanded, the
-// title, prompt and instant submit fields become editable.
+// prompt. Its layout mirrors a provider entry: a header shows the title (and a
+// preview of the prompt) together with an "Edit" button that expands the entry.
+// The expanded edit section holds the editable title, prompt and instant submit
+// fields along with Cancel, Save and Delete actions.
 func createPredefinedPromptElement(prompt wire.PredefinedPrompt) *browser.Object {
 	titleInput := browser.Input(
 		[]string{"predefined-prompt-title"},
@@ -1737,14 +1766,64 @@ func createPredefinedPromptElement(prompt wire.PredefinedPrompt) *browser.Object
 		prompt.InstantSubmit,
 	)
 
+	// Header information. The title is shown as its own line and the prompt as
+	// a one-line preview, matching how a provider shows its name and model.
+	titleDisplay := browser.Div(
+		[]string{"predefined-prompt-title-display"},
+	)
+	promptPreview := browser.Div(
+		[]string{"predefined-prompt-preview"},
+	)
+	instantSubmitBadge := browser.Span(
+		[]string{"predefined-prompt-instant-submit-badge"},
+		browser.Text("Instant submit"),
+	)
+	updatePredefinedPromptInfo(titleDisplay, promptPreview, instantSubmitBadge, prompt.Title, prompt.Prompt, prompt.InstantSubmit)
+
+	info := browser.Div(
+		[]string{"predefined-prompt-info"},
+		titleDisplay,
+		promptPreview,
+		instantSubmitBadge,
+	)
+
+	editBtn := browser.Button(
+		[]string{"predefined-prompt-edit-btn"},
+		browser.Text("Edit"),
+	)
+	editBtn.AddClickHandler(togglePredefinedPromptEdit)
+
+	actions := browser.Div(
+		[]string{"predefined-prompt-actions"},
+		editBtn,
+	)
+
+	header := browser.Div(
+		[]string{"predefined-prompt-header"},
+		info,
+		actions,
+	)
+
+	cancelBtn := browser.Button(
+		[]string{"secondary-btn"},
+		browser.Text("Cancel"),
+	)
+	cancelBtn.AddClickHandler(togglePredefinedPromptEdit)
+
+	saveBtn := browser.Button(
+		nil,
+		browser.Text("Save"),
+	)
+	saveBtn.AddClickHandler(savePredefinedPrompt)
+
 	deleteBtn := browser.Button(
 		[]string{"delete-btn"},
 		browser.Text("Delete"),
 	)
 	deleteBtn.AddClickHandler(deletePredefinedPrompt)
 
-	form := browser.Div(
-		[]string{"predefined-prompt-form"},
+	editSection := browser.Div(
+		[]string{"predefined-prompt-edit-section"},
 		browser.Div(
 			[]string{"form-group"},
 			browser.Label(
@@ -1770,31 +1849,50 @@ func createPredefinedPromptElement(prompt wire.PredefinedPrompt) *browser.Object
 			),
 		),
 		browser.Div(
-			[]string{"predefined-prompt-actions"},
+			[]string{"predefined-prompt-edit-actions"},
+			cancelBtn,
+			saveBtn,
 			deleteBtn,
 		),
 	)
 
-	header := browser.Div(
-		[]string{"predefined-prompt-header"},
-		browser.Span(
-			[]string{"predefined-prompt-title-display"},
-			browser.Text(prompt.Title),
-		),
-		browser.Span(
-			[]string{"predefined-prompt-toggle"},
-			browser.Text("▾"),
-		),
-	)
-	header.AddClickHandler(togglePredefinedPrompt)
-
-	item := browser.Div(
+	return browser.Div(
 		[]string{"predefined-prompt-item"},
 		header,
-		form,
+		editSection,
 	)
+}
 
-	return item
+// displayPredefinedPromptTitle returns the text shown for a predefined prompt
+// in the collapsed header. An empty title gets a placeholder so the entry still
+// reads as a prompt card.
+func displayPredefinedPromptTitle(title string) string {
+	if strings.TrimSpace(title) == "" {
+		return "(untitled)"
+	}
+
+	return title
+}
+
+// updatePredefinedPromptInfo refreshes the header of a predefined prompt entry
+// from the given values. The preview is hidden when the prompt is empty and the
+// instant submit badge is only shown when the option is enabled.
+func updatePredefinedPromptInfo(titleDisplay, preview, badge *browser.Object, title, prompt string, instantSubmit bool) {
+	titleDisplay.TextContent(displayPredefinedPromptTitle(title))
+
+	if onlyWhiteSpace.MatchString(prompt) {
+		preview.TextContent("")
+		preview.AddClass("hidden")
+	} else {
+		preview.TextContent(prompt)
+		preview.RemoveClass("hidden")
+	}
+
+	if instantSubmit {
+		badge.RemoveClass("hidden")
+	} else {
+		badge.AddClass("hidden")
+	}
 }
 
 // addPredefinedPrompt appends a new, empty prompt entry to the list, expands
@@ -1807,34 +1905,100 @@ func addPredefinedPrompt(this, e *browser.Object) any {
 	item.SetAttribute("data-new", "true")
 	list.Append(item)
 
-	item.AddClass("expanded")
+	// Automatically expand the edit section for the new prompt and reflect the
+	// expanded state on the Edit button.
+	editSection := item.GetElementsByClassName("predefined-prompt-edit-section")[0]
+	editSection.AddClass("expanded")
+
+	editBtn := item.GetElementsByClassName("predefined-prompt-edit-btn")[0]
+	if editBtn != nil {
+		editBtn.TextContent("Cancel")
+	}
+
 	item.GetElementsByClassName("predefined-prompt-title")[0].Focus()
 
 	return nil
 }
 
-// togglePredefinedPrompt expands or collapses a predefined prompt entry. The
-// expanded state is kept on the item element so that both the form visibility
-// and the header arrow indicator react to it. The header displays the title
-// while collapsed, so it is refreshed from the title input every time the
-// entry is collapsed.
-func togglePredefinedPrompt(this, e *browser.Object) any {
+// togglePredefinedPromptEdit expands or collapses the edit section of a
+// predefined prompt entry, mirroring toggleProviderEdit. Cancelling an entry
+// that was added but never saved removes it again, and cancelling an existing
+// entry restores the values that were present when it was expanded.
+func togglePredefinedPromptEdit(this, e *browser.Object) any {
 	item := this.ClosestByClassName("predefined-prompt-item")
 	if item == nil {
 		return nil
 	}
 
-	titleInput := item.GetElementsByClassName("predefined-prompt-title")[0]
-	titleDisplay := item.GetElementsByClassName("predefined-prompt-title-display")[0]
+	editSection := item.GetElementsByClassName("predefined-prompt-edit-section")[0]
+	if editSection == nil {
+		return nil
+	}
 
-	if item.HasClass("expanded") {
-		// Collapse: update the header title from the current input value.
-		titleDisplay.TextContent(titleInput.GetValue())
+	editBtn := item.GetElementsByClassName("predefined-prompt-edit-btn")[0]
 
-		item.RemoveClass("expanded")
+	inputs := item.GetElementsByClassName("predefined-prompt-title")
+	inputs = append(inputs, item.GetElementsByClassName("predefined-prompt-prompt")...)
+	inputs = append(inputs, item.GetElementsByClassName("predefined-prompt-instant-submit")...)
+
+	expand := false
+	if !editSection.HasClass("expanded") {
+		expand = true
+		editSection.AddClass("expanded")
 	} else {
-		item.AddClass("expanded")
-		titleInput.Focus()
+		if item.GetAttribute("data-new") == "true" {
+			item.Remove()
+			return nil
+		}
+
+		editSection.RemoveClass("expanded")
+	}
+
+	for _, input := range inputs {
+		if expand {
+			saveInputValue(input)
+		} else {
+			restoreInputValue(input)
+		}
+	}
+
+	if editBtn != nil {
+		if expand {
+			editBtn.TextContent("Cancel")
+		} else {
+			editBtn.TextContent("Edit")
+		}
+	}
+
+	return nil
+}
+
+// savePredefinedPrompt applies the edited values to the collapsed header and
+// closes the edit section, matching saveProvider.
+func savePredefinedPrompt(this, e *browser.Object) any {
+	item := this.ClosestByClassName("predefined-prompt-item")
+	if item == nil {
+		return nil
+	}
+
+	item.RemoveAttribute("data-new")
+
+	title := item.GetElementsByClassName("predefined-prompt-title")[0].GetValue()
+	prompt := item.GetElementsByClassName("predefined-prompt-prompt")[0].GetValue()
+	instantSubmit := item.GetElementsByClassName("predefined-prompt-instant-submit")[0].GetChecked()
+
+	titleDisplay := item.GetElementsByClassName("predefined-prompt-title-display")[0]
+	preview := item.GetElementsByClassName("predefined-prompt-preview")[0]
+	badge := item.GetElementsByClassName("predefined-prompt-instant-submit-badge")[0]
+	updatePredefinedPromptInfo(titleDisplay, preview, badge, title, prompt, instantSubmit)
+
+	// Close the edit section and reset the Edit button label.
+	editSection := item.GetElementsByClassName("predefined-prompt-edit-section")[0]
+	editSection.RemoveClass("expanded")
+
+	editBtn := item.GetElementsByClassName("predefined-prompt-edit-btn")[0]
+	if editBtn != nil {
+		editBtn.TextContent("Edit")
 	}
 
 	return nil

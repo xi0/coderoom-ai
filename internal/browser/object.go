@@ -208,6 +208,11 @@ func (o *Object) ClosestByTagName(tag string) *Object {
 	return result
 }
 
+// TagName returns the element's tag name in upper case, e.g. "TEXTAREA".
+func (o *Object) TagName() string {
+	return o.value.Get("tagName").String()
+}
+
 func (o *Object) GetAttribute(attr string) string {
 	value := o.value.Call("getAttribute", attr)
 	if value.Type() == js.TypeString {

@@ -1578,7 +1578,10 @@ dialog .settings-tab:hover {
   display: none;
 }
 
-/* Predefined Prompts List */
+/* Predefined Prompts List
+ * Entries mirror the layout of provider entries: a header with an info block
+ * and an Edit button, plus an edit section (hidden until expanded) that holds
+ * the editable fields and Cancel/Save/Delete actions. */
 .predefined-prompts-list {
   display: flex;
   flex-direction: column;
@@ -1590,7 +1593,7 @@ dialog .settings-tab:hover {
   background-color: var(--bg-tertiary);
   border: 1px solid var(--border-color);
   border-radius: 6px;
-  overflow: hidden;
+  padding: 12px;
 }
 
 .predefined-prompt-header {
@@ -1598,102 +1601,118 @@ dialog .settings-tab:hover {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 10px 12px;
-  cursor: pointer;
-  user-select: none;
 }
 
-.predefined-prompt-header:hover {
-  background-color: var(--bg-secondary);
+.predefined-prompt-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
 }
 
 .predefined-prompt-title-display {
-  flex: 1;
   font-weight: 600;
-  font-size: 0.95rem;
   color: var(--text-primary);
-  /* Show a placeholder marker when the title is empty so the header still
-   * looks clickable. */
-  min-height: 1.2em;
+  font-size: 0.95rem;
 }
 
-.predefined-prompt-toggle {
+.predefined-prompt-preview {
+  font-size: 0.85rem;
   color: var(--text-secondary);
-  font-size: 0.9rem;
-  transition: transform 0.2s;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.predefined-prompt-item .predefined-prompt-form {
+.predefined-prompt-preview.hidden {
+  display: none;
+}
+
+.predefined-prompt-instant-submit-badge {
+  align-self: flex-start;
+  font-size: 0.75rem;
+  background-color: var(--accent-color);
+  color: white;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-weight: 500;
+}
+
+.predefined-prompt-instant-submit-badge.hidden {
+  display: none;
+}
+
+.predefined-prompt-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.predefined-prompt-actions button {
+  padding: 6px 12px;
+  font-size: 0.85rem;
+}
+
+.predefined-prompt-edit-section {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-color);
   display: none;
   flex-direction: column;
   gap: 12px;
-  padding: 12px;
-  border-top: 1px solid var(--border-color);
 }
 
-.predefined-prompt-item.expanded .predefined-prompt-form {
+.predefined-prompt-edit-section.expanded {
   display: flex;
 }
 
-.predefined-prompt-item.expanded .predefined-prompt-toggle {
-  transform: rotate(180deg);
-}
-
-.predefined-prompt-form .form-group {
+.predefined-prompt-edit-section .form-group {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
 }
 
-.predefined-prompt-form label {
+.predefined-prompt-edit-section label {
   font-size: 0.85rem;
   color: var(--text-secondary);
   font-weight: 500;
 }
 
-.predefined-prompt-form input[type="text"] {
-  background-color: var(--bg-secondary);
-  border: 1px solid var(--border-color);
-  border-radius: 4px;
-  padding: 8px 12px;
-  color: var(--text-primary);
-  font-size: 0.9rem;
-  width: 100%;
+.predefined-prompt-edit-section .form-group textarea {
+  font-family: inherit;
+  resize: vertical;
+  min-height: 80px;
+  margin-bottom: 0;
 }
 
-.predefined-prompt-form input[type="text"]:focus {
+.predefined-prompt-edit-section input:focus,
+.predefined-prompt-edit-section textarea:focus {
   outline: none;
   border-color: var(--accent-color);
 }
 
-.predefined-prompt-form .checkbox-label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+.predefined-prompt-edit-section .checkbox-label {
   font-size: 0.9rem;
-  color: var(--text-primary);
-  cursor: pointer;
 }
 
-.predefined-prompt-form .checkbox-label input[type="checkbox"] {
-  width: 18px;
-  height: 18px;
-  cursor: pointer;
-}
-
-.predefined-prompt-actions {
+.predefined-prompt-edit-actions {
   display: flex;
   justify-content: flex-end;
+  gap: 8px;
+  margin-top: 8px;
 }
 
-.predefined-prompt-actions .delete-btn {
-  background-color: #ef4444;
-  color: white;
+.predefined-prompt-edit-actions button {
   padding: 6px 12px;
   font-size: 0.85rem;
 }
 
-.predefined-prompt-actions .delete-btn:hover {
+.predefined-prompt-edit-actions .delete-btn {
+  background-color: #ef4444;
+  color: white;
+}
+
+.predefined-prompt-edit-actions .delete-btn:hover {
   background-color: #dc2626;
 }
 
